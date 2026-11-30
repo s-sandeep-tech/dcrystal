@@ -124,7 +124,13 @@ document.addEventListener('DOMContentLoaded', () => {
             el('table').innerHTML = data.html;
             el('warnings').textContent = data.warnings.join(' ');
             el('count').textContent = `${format(data.total)} items`;
-            el('page').textContent = `${data.page} / ${data.pages}`;
+            const requestedSize = Number(params.get('per_page'));
+            const pageSize = [25, 50, 100].includes(requestedSize) ? requestedSize : 25;
+            const firstRecord = data.total ? (data.page - 1) * pageSize + 1 : 0;
+            const lastRecord = Math.min(data.page * pageSize, data.total);
+            el('page').textContent = data.total
+                ? `${format(firstRecord)}–${format(lastRecord)} / ${format(data.total)} records`
+                : '0 / 0 records';
             el('prev').disabled = data.page <= 1; el('next').disabled = data.page >= data.pages;
             el('selections').textContent = ['stage', 'branch', 'risk'].filter(k => params.has(k)).map(k => {
                 const value = params.get(k);
