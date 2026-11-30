@@ -2,6 +2,10 @@
 
 {% block title %}Settings - DCrystal Intelligence{% endblock %}
 
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/report_menu_settings.css') }}">
+{% endblock %}
+
 {% block content %}
 <div class="flex-1 w-full min-h-[calc(100vh-64px)] bg-gray-50 dark:bg-background-dark p-2 lg:p-4">
     <div class="w-full max-w-none">
@@ -35,6 +39,11 @@
                             Report Visibility
                         </a>
                         {% endif %}
+                        <a href="?tab=report-menu" id="nav-report-menu"
+                            class="nav-tab flex items-center gap-3 px-4 py-2.5 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-[11px] font-bold uppercase tracking-wider rounded-lg transition-all">
+                            <span class="material-symbols-outlined text-sm">sort</span>
+                            Customize Report Menu
+                        </a>
                         <a href="#" id="nav-general"
                             class="nav-tab flex items-center gap-3 px-4 py-2.5 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-[11px] font-bold uppercase tracking-wider rounded-lg transition-all">
                             <span class="material-symbols-outlined text-sm">settings</span>
@@ -120,6 +129,7 @@
 
             <!-- Right Column: Content -->
             <div class="flex-1 min-w-0 space-y-6 relative">
+                {% include 'partials/settings/_report_menu.html' %}
 
                 <!-- Tab Pane: Application Status -->
                 <div id="tab-status" class="tab-pane space-y-6">
@@ -1842,5 +1852,6 @@
                                                                                                                                                                         notificationsUrl: "{{ url_for('dashboard.get_settings_notifications') }}"
         };
     </script>
-    <script src="{{ url_for('static', filename='js/settings.js', v='20261126-super-admin-verification') }}"></script>
+    <script src="{{ url_for('static', filename='js/report_menu_settings.js', v='20261129-api-errors') }}"></script>
+    <script src="{{ url_for('static', filename='js/settings.js', v='20261129-report-menu') }}"></script>
     {% endblock %}

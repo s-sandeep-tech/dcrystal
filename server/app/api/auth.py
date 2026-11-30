@@ -239,9 +239,64 @@ from app.utils.rbac_cache import build_menu_tree, get_user_permissions
 @jwt_required()
 def get_my_menus():
     user_id = get_jwt_identity()
+    user = db.session.get(User, int(user_id))
+    if not user or not user.is_active:
+        return jsonify(msg='Unauthorized'), 401
+    from app.utils.report_catalog import personal_sidebar
     menus = build_menu_tree(user_id)
     perms = list(get_user_permissions(user_id))
-    return jsonify({"menus": menus, "permissions": perms}), 200
+    response = jsonify(menus=menus, permissions=perms, sidebar_menus=personal_sidebar(user, menus))
+    response.headers['Cache-Control'] = 'no-store'
+    return response, 200
+
+
+@auth_bp.route('/me/sidebar-preferences', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required()
+def sidebar_preferences():
+    from app.models.sidebar import UserSidebarPreference
+    from app.utils.report_catalog import accessible_reports, personal_sidebar
+
+    user = db.session.get(User, int(get_jwt_identity()))
+    if not user or not user.is_active:
+        return jsonify(msg='Unauthorized'), 401
+    reports = accessible_reports(user)
+    allowed = {report['id'] for report in reports}
+    preference = db.session.get(UserSidebarPreference, user.id)
+
+    if request.method == 'PUT':
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) != {'report_ids'}:
+            return jsonify(msg='Provide report_ids only.'), 400
+        report_ids = data['report_ids']
+        if (not isinstance(report_ids, list) or len(report_ids) > len(allowed)
+                or any(not isinstance(value, str) for value in report_ids)
+                or len(set(report_ids)) != len(report_ids)):
+            return jsonify(msg='Report IDs must be a unique list of accessible reports.'), 400
+        if any(report_id not in allowed for report_id in report_ids):
+            return jsonify(msg='One or more reports are no longer available to you. Reload and try again.'), 403
+        if preference is None:
+            preference = UserSidebarPreference(user_id=user.id)
+            db.session.add(preference)
+        preference.report_ids = report_ids
+        db.session.commit()
+    elif request.method == 'DELETE':
+        if preference is not None:
+            db.session.delete(preference)
+            db.session.commit()
+        preference = None
+
+    defaults = build_menu_tree(str(user.id))
+    response = jsonify(
+        reports=reports,
+        report_ids=([value for value in preference.report_ids if value in allowed]
+                    if preference is not None else None),
+        default_menus=defaults,
+        sidebar_menus=personal_sidebar(user, defaults),
+    )
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @auth_bp.route('/logout', methods=['POST'])
 def logout():
     session.clear()

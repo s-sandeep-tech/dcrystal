@@ -1,114 +1,74 @@
-document.addEventListener('DOMContentLoaded', async () => {
-    const sidebarContainer = document.getElementById('dynamicSidebarMenu');
+(function () {
+    let requestVersion = 0;
 
-    // Check if we already have menus cached in localStorage to prevent flicker
-    const cachedMenusStr = localStorage.getItem('rbac_menus');
-    if (cachedMenusStr) {
-        try {
-            renderSidebar(JSON.parse(cachedMenusStr));
-        } catch (e) {
-            console.error('Failed to parse cached menus', e);
-        }
-    }
-
-    try {
+    // Read current server grants before showing shortcuts. Cached menus may belong
+    // to a previous account or include a report whose access was revoked.
+    window.reloadSidebar = async function () {
+        const version = ++requestVersion;
+        const container = document.getElementById('dynamicSidebarMenu');
+        if (!container) return;
         const token = localStorage.getItem('access_token');
         if (!token) return;
-
-        const response = await fetch('/api/auth/me/menus', {
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-
-        if (response.ok) {
+        try {
+            const response = await fetch('/api/auth/me/menus', {
+                headers: { Authorization: `Bearer ${token}` }, cache: 'no-store'
+            });
+            if (version !== requestVersion) return;
+            if (!response.ok) throw new Error('Unable to load menu');
             const data = await response.json();
-            const newMenusStr = JSON.stringify(data.menus);
-            const newPermsStr = JSON.stringify(data.permissions);
-
-            // Store globally for other scripts
+            if (version !== requestVersion) return;
             window.rbacPermissions = data.permissions;
-
-            // Smart Update: Only re-render and update cache if something changed
-            if (newMenusStr !== cachedMenusStr) {
-                console.log('RBAC: Menu changes detected, updating sidebar...');
-                localStorage.setItem('rbac_menus', newMenusStr);
-                localStorage.setItem('rbac_perms', newPermsStr);
-                renderSidebar(data.menus);
-            } else {
-                // Permissions might have changed even if menu structure didn't (rare but possible)
-                localStorage.setItem('rbac_perms', newPermsStr);
-            }
-
-            // Dispatch event so other components know RBAC is loaded
+            localStorage.setItem('rbac_perms', JSON.stringify(data.permissions));
+            renderSidebar(data.sidebar_menus ?? data.menus);
             document.dispatchEvent(new CustomEvent('rbacLoaded'));
-        } else if (response.status === 401) {
-            // Handled by global fetch interceptor in base.js
-        } else {
-            console.error('Failed to fetch menus:', response.status);
-            if (!cachedMenusStr) {
-                sidebarContainer.innerHTML = `<div class="text-[10px] text-red-500 text-center px-2">Menu Load Failed</div>`;
-            }
+        } catch (error) {
+            if (version !== requestVersion) return;
+            console.error('Error fetching sidebar:', error);
+            container.replaceChildren();
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'text-[10px] text-red-500 px-1';
+            retry.textContent = 'Retry menu';
+            retry.addEventListener('click', window.reloadSidebar);
+            container.append(retry);
         }
-    } catch (error) {
-        console.error('Error fetching RBAC menus:', error);
-    }
-});
+    };
+
+    document.addEventListener('DOMContentLoaded', window.reloadSidebar);
+    window.addEventListener('focus', window.reloadSidebar);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) window.reloadSidebar();
+    });
+})();
 
 function renderSidebar(menus) {
-    const sidebarContainer = document.getElementById('dynamicSidebarMenu');
-    if (!sidebarContainer) return;
-
-    let html = '';
-    const currentPath = window.location.pathname;
-
-    menus.forEach(menu => {
-        // Simple 1-level sidebar rendering for now based on base.html structure
-        // If it has children, you might want an accordion, but sticking to existing design:
-        const isActive = currentPath === menu.url || (menu.url !== '/' && currentPath.startsWith(menu.url));
-        const activeClass = isActive ? 'bg-primary/10 text-primary' : 'text-gray-400 hover:text-primary';
-
-        let targetUrl = menu.url || '#';
-
-        html += `
-            <a class="p-2 rounded ${activeClass} transition-colors relative group" 
-               href="${targetUrl}" 
-               title="${menu.title}">
-                <span class="material-symbols-outlined">${menu.icon || 'circle'}</span>
-                
-                <!-- Tooltip for collapsed sidebar -->
-                <div class="absolute left-full ml-2 top-1/2 -translate-y-1/2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-[100]">
-                    ${menu.title}
-                </div>
-            </a>
-        `;
-
-        // If we want to render children inline (flattened for this specific UI)
-        if (menu.children && menu.children.length > 0) {
-            menu.children.forEach(child => {
-                const isChildActive = currentPath === child.url;
-                const childActiveClass = isChildActive ? 'bg-primary/10 text-primary' : 'text-gray-400 hover:text-primary';
-                html += `
-                    <a class="p-2 rounded ${childActiveClass} transition-colors relative group ml-2 scale-90" 
-                       href="${child.url || '#'}" 
-                       title="${child.title}">
-                        <span class="material-symbols-outlined">${child.icon || 'subdirectory_arrow_right'}</span>
-                        <div class="absolute left-full ml-2 top-1/2 -translate-y-1/2 px-2 py-1 bg-gray-900 text-white text-[10px] rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-[100]">
-                            ${child.title}
-                        </div>
-                    </a>
-                `;
-            });
+    const container = document.getElementById('dynamicSidebarMenu');
+    if (!container) return;
+    const fragment = document.createDocumentFragment();
+    function appendMenu(menu) {
+        if (menu.url && menu.url.startsWith('/') && !menu.url.startsWith('//') && menu.url !== '/settings' && menu.url !== '/report-menu') {
+            const path = menu.url.split(/[?#]/)[0].replace(/\/$/, '') || '/';
+            const active = window.location.pathname === path;
+            const link = document.createElement('a');
+            link.className = `p-2 rounded transition-colors relative group ${active ? 'bg-primary/10 text-primary' : 'text-gray-400 hover:text-primary'}`;
+            link.href = menu.url;
+            link.title = menu.title;
+            link.setAttribute('aria-label', menu.title);
+            if (active) link.setAttribute('aria-current', 'page');
+            const icon = document.createElement('span');
+            icon.className = 'material-symbols-outlined';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = menu.icon || 'article';
+            link.append(icon);
+            fragment.append(link);
         }
-    });
-
-    sidebarContainer.innerHTML = html;
+        (menu.children || []).forEach(appendMenu);
+    }
+    (menus || []).forEach(appendMenu);
+    container.replaceChildren(fragment);
 }
 
-// Global utility func to check permissions in JS
-window.hasPermission = function (permName) {
-    const cached = localStorage.getItem('rbac_perms');
-    if (!cached) return false;
-    const perms = JSON.parse(cached);
-    return perms.includes('ADMIN') || perms.includes(permName);
+window.hasPermission = function (permission) {
+    const permissions = window.rbacPermissions || JSON.parse(localStorage.getItem('rbac_perms') || '[]');
+    return permissions.includes('ADMIN') || permissions.includes(permission);
 };

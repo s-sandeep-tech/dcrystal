@@ -2320,6 +2320,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Tab Switching Logic Extended
     const allTabs = {
+        'report-menu': { nav: document.getElementById('nav-report-menu'), pane: document.getElementById('tab-report-menu') },
         'status': { nav: document.getElementById('nav-status'), pane: document.getElementById('tab-status') },
         'report-status': { nav: document.getElementById('nav-report-status'), pane: document.getElementById('tab-report-status') },
         'general': { nav: document.getElementById('nav-general'), pane: null },
@@ -2357,6 +2358,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Execute tab specific triggers
         switch (tabId) {
+            case 'report-menu':
+                window.loadReportMenuSettings?.();
+                break;
             case 'sessions':
                 fetchActiveUsers();
                 break;
@@ -3539,7 +3543,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Add to tab switch listener
-    const originalSwitchTab = window.switchTab;
+    const originalSwitchTab = switchTab;
     window.switchTab = function (tabId) {
         if (typeof originalSwitchTab === 'function') {
             originalSwitchTab(tabId);

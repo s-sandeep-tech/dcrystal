@@ -1,0 +1,41 @@
+<section id="tab-report-menu" class="tab-pane hidden report-customizer" aria-labelledby="report-customizer-title">
+    <div class="rc-heading">
+        <div>
+            <h2 id="report-customizer-title">Customize Report Menu</h2>
+            <p>Choose your report shortcuts and drag them into order. These preferences apply only to your account.</p>
+        </div>
+        <a href="/report-menu" class="rc-directory">Open Report Center →</a>
+    </div>
+    <p id="rc-status" role="status" aria-live="polite">Loading your reports…</p>
+    <button type="button" id="rc-retry" hidden>Retry loading</button>
+    <fieldset id="rc-controls" disabled>
+        <div class="rc-layout">
+            <div class="rc-panel">
+                <h3>Available reports <span id="rc-available-count"></span></h3>
+                <label for="rc-search" class="rc-search-label">Search reports or categories</label>
+                <input id="rc-search" type="search" placeholder="Search reports…" autocomplete="off">
+                <div id="rc-available" class="rc-scroll"></div>
+            </div>
+            <div class="rc-panel">
+                <h3>Sidebar order <span id="rc-selected-count"></span></h3>
+                <p class="rc-hint">Drag the handle to sort, or use the arrow buttons.</p>
+                <ol id="rc-selected" class="rc-scroll" aria-label="Selected reports in sidebar order"></ol>
+            </div>
+            <div class="rc-panel rc-preview-panel">
+                <h3>Preview</h3>
+                <div class="rc-preview" aria-label="Sidebar preview">
+                    <span class="material-symbols-outlined rc-fixed-icon" title="Report Menu">diamond</span>
+                    <div id="rc-preview-icons"></div>
+                    <span class="material-symbols-outlined rc-fixed-icon" title="Settings">settings</span>
+                </div>
+            </div>
+        </div>
+        <div class="rc-actions">
+            <button type="button" id="rc-reset">Reset to Default</button>
+            <div>
+                <button type="button" id="rc-cancel">Cancel</button>
+                <button type="button" id="rc-save" class="rc-primary">Save Changes</button>
+            </div>
+        </div>
+    </fieldset>
+</section>

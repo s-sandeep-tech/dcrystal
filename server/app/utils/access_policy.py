@@ -38,3 +38,16 @@ def report_menu_access(user):
         and (not menu.permission_required or menu.permission_required in permissions)
     }
     return {'all_reports': False, 'urls': sorted(urls)}
+
+
+def expanded_report_menu_access(user):
+    """Apply route aliases consistently to the directory and personal shortcuts."""
+    from flask import current_app
+    access = report_menu_access(user)
+    allowed = set(access['urls'])
+    rules = list(current_app.url_map.iter_rules())
+    endpoints = {rule.endpoint for rule in rules
+                 if rule.rule in allowed and 'GET' in rule.methods}
+    access['urls'] = sorted(allowed | {rule.rule for rule in rules
+                                      if rule.endpoint in endpoints and 'GET' in rule.methods})
+    return access

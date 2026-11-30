@@ -6,7 +6,8 @@
         console.error('Unable to read report access grants', error);
     }
     const allowedUrls = new Set(Array.isArray(access.urls) ? access.urls : []);
-    const menuData = (Array.isArray(window.REPORT_MENU_DATA) ? window.REPORT_MENU_DATA : [])
+    const catalog = JSON.parse(document.getElementById('report-menu-catalog')?.textContent || '[]');
+    const menuData = catalog
         .map(category => ({
             ...category,
             reports: (category.reports || []).filter(report => access.all_reports === true || allowedUrls.has(report.href))

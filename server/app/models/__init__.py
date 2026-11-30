@@ -1,4 +1,5 @@
 from .auth import User, LoginAttemptLog, ThirdPartyApiClient
+from .sidebar import UserSidebarPreference
 from .core import Order, DashboardStats, Notification, ExportDownloadLog
 from .inventory import LocationWiseStockSnapshot, AllocatedBarcodesSnapshot
 from .snapshots import (
