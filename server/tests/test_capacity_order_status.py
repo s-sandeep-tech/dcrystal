@@ -145,13 +145,13 @@ class CapacityOrderStatusTests(unittest.TestCase):
             self.assertIsNone(makes['Missing']['actual_capacity'])
             self.assertIsNone(rows[1]['actual_capacity'])
 
-    def test_current_capacity_balance_deduplicates_and_uses_actual_capacity(self):
+    def test_current_capacity_sums_detail_grams_as_kg_and_uses_actual_capacity(self):
         db.session.add_all([
-            Snapshot(supplier='Current', make='A', party_capacity_kg=99, current_capacity=5,
+            Snapshot(supplier='Current', make='A', party_capacity_kg=99, current_capacity=2500,
                      actual_capacity_kg=2, total_wt=1000, is_orders=True),
-            Snapshot(supplier='Current', make='A', party_capacity_kg=99, current_capacity=5,
+            Snapshot(supplier='Current', make='A', party_capacity_kg=99, current_capacity=2500,
                      actual_capacity_kg=2, total_wt=500, is_orders=True),
-            Snapshot(supplier='Current', make='B', party_capacity_kg=99, current_capacity=2,
+            Snapshot(supplier='Current', make='B', party_capacity_kg=99, current_capacity=2000,
                      actual_capacity_kg=4, total_wt=4000, is_orders=True),
         ])
         db.session.commit()
@@ -175,7 +175,7 @@ class CapacityOrderStatusTests(unittest.TestCase):
 
     def test_export_places_current_capacity_before_pending_and_exports_new_balance(self):
         from app.dashboard.routes import party_make_capacity as report
-        db.session.add(Snapshot(supplier='Export', make='A', current_capacity=6,
+        db.session.add(Snapshot(supplier='Export', make='A', current_capacity=6000,
                                 actual_capacity_kg=2, total_wt=123456, is_orders=True))
         db.session.commit()
         with self.app.test_request_context('/?supplier=Export'), patch.object(

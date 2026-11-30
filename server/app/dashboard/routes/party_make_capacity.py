@@ -255,7 +255,7 @@ def get_aggregated_capacity_data():
         PartyMakeCapacityDetailsSnapshot.make.label('make'),
         func.max(PartyMakeCapacityDetailsSnapshot.party_capacity_kg).label('party_capacity_kg'),
         func.max(PartyMakeCapacityDetailsSnapshot.actual_capacity_kg).label('actual_capacity_kg'),
-        func.max(PartyMakeCapacityDetailsSnapshot.current_capacity).label('current_capacity'),
+        func.sum(func.coalesce(PartyMakeCapacityDetailsSnapshot.current_capacity, 0) / 1000.0).label('current_capacity'),
         func.sum(PartyMakeCapacityDetailsSnapshot.process_pending_pcs).label('process_pending_pcs'),
         func.sum(PartyMakeCapacityDetailsSnapshot.process_pending_wt).label('process_pending_wt'),
         func.sum(PartyMakeCapacityDetailsSnapshot.barcode_pending_pcs).label('barcode_pending_pcs'),
@@ -396,7 +396,7 @@ def get_aggregated_capacity_data():
             }
 
         sup = suppliers_dict[sup_name]
-        # Capacity repeats across detail records: max per make, then sum makes.
+        # Actual/monthly capacity use max per make; current capacity sums detail grams as kg.
         if make_data['actual_capacity'] is not None:
             sup['actual_capacity'] = (sup['actual_capacity'] or 0.0) + make_data['actual_capacity']
         sup['is_orders'] = sup['is_orders'] or make_data['is_orders']
