@@ -1,7 +1,7 @@
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
-from flask import Flask
+from flask import Flask, session
 from app.extensions import db
 from app.models import Notification, CustomerOrderFulfilmentSummarySnapshot
 from app.dashboard.routes.customer_order_fulfilment_summary import (
@@ -65,6 +65,28 @@ class CustomerOrderFulfilmentSummaryAjaxTestCase(unittest.TestCase):
             self.assertEqual([r.id for r in build_filter_query(M.query).order_by(M.id)], [1, 3])
         with self.app.test_request_context('/customerorderfulfilmentsummary'):
             self.assertEqual(build_filter_query(M.query).count(), 3)
+
+    def test_checker_sees_all_locations_and_keeps_selected_filters(self):
+        M = CustomerOrderFulfilmentSummarySnapshot
+        db.session.add_all([
+            M(id=1, location='ERNAKULAM', business_head_name='Head A', party_name='Party A'),
+            M(id=2, location='THRISSUR ROUND', business_head_name='Head B', party_name='Party B'),
+        ])
+        db.session.commit()
+        for role in ('CUSTOMER_OREDR_CHECKER', 'CUSTOMER OREDR CHECKER'):
+            for other_roles in ([], ['BUSINESS_HEAD', 'SHOWROOM_MANAGER', 'MANAGER_KMU']):
+                with self.subTest(role=role, other_roles=other_roles):
+                    with self.app.test_request_context('/customerorderfulfilmentsummary'):
+                        session['user_id'] = 'unmapped'
+                        session['roles'] = [role, *other_roles]
+                        rows = build_filter_query(M.query).order_by(M.id).all()
+                        self.assertEqual([r.id for r in rows], [1, 2])
+                        self.assertEqual([r.party_name for r in rows], ['Party A', 'Party B'])
+                        self.assertEqual(get_filter_options()['locations'], ['ERNAKULAM', 'THRISSUR ROUND'])
+                    with self.app.test_request_context('/customerorderfulfilmentsummary?location=ERNAKULAM'):
+                        session['user_id'] = 'unmapped'
+                        session['roles'] = [role, *other_roles]
+                        self.assertEqual([r.id for r in build_filter_query(M.query)], [1])
 
     def test_weight_heading_information_icons_have_exact_tooltips(self):
         class InfoParser(HTMLParser):

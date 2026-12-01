@@ -339,11 +339,22 @@ class CustomerOrderAnalysisTests(unittest.TestCase):
             self.assertFalse(mask_supplier_data())
 
     def test_customer_order_checker_sees_all_rows_and_suppliers(self):
-        with self.app.test_request_context('/'):
-            session['roles'] = ['CUSTOMER OREDR CHECKER', 'BUSINESS_HEAD', 'SHOWROOM_MANAGER']
+        for role in ['CUSTOMER OREDR CHECKER', 'CUSTOMER_OREDR_CHECKER', ' customer_oredr_checker ']:
+            for other_roles in [[], ['BUSINESS_HEAD', 'SHOWROOM_MANAGER', 'MANAGER_KMU']]:
+                with self.subTest(role=role, other_roles=other_roles), self.app.test_request_context('/'):
+                    session['roles'] = [role, *other_roles]
+                    session['user_id'] = 'unmapped'
+                    self.assertEqual(apply_visibility_filter(CustomerOrderAnalysis.query).count(), 3)
+                    self.assertEqual(build_filter_query(CustomerOrderAnalysis.query).count(), 3)
+                    self.assertFalse(mask_supplier_data())
+
+    def test_customer_order_checker_keeps_selected_report_filters(self):
+        with self.app.test_request_context('/?search=Alice'):
+            session['roles'] = ['CUSTOMER_OREDR_CHECKER', 'BUSINESS_HEAD']
             session['user_id'] = 'unmapped'
-            self.assertEqual(build_filter_query(CustomerOrderAnalysis.query).count(), 3)
-            self.assertFalse(mask_supplier_data())
+            query = build_filter_query(CustomerOrderAnalysis.query)
+            self.assertEqual(query.count(), 1)
+            self.assertEqual(query.first().customer_name, 'Alice Smith')
 
     def test_privileged_role_bypasses_match_reference(self):
         for role in ['ADMIN', 'MANAGER_2', 'MANAGER-BIC', 'TSK_DIRECTOR']:

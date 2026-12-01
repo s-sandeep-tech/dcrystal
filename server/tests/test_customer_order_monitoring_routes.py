@@ -49,12 +49,34 @@ class MonitoringRouteTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/monitor', headers=self.headers).status_code, 401)
 
     def test_checker_all_rows_without_supplier_masking(self):
-        self.login(['CUSTOMER OREDR CHECKER', 'SHOWROOM_MANAGER'], 'unmapped')
-        data = self.client.get('/api/monitor', headers=self.headers).get_json()
-        self.assertEqual(data['stats']['pieces'], 6)
-        self.assertIn('Supplier 1', data['html'])
-        self.assertIn('Supplier 3', data['html'])
-        self.assertNotIn('XXX', data['html'])
+        for role in ('CUSTOMER OREDR CHECKER', 'CUSTOMER_OREDR_CHECKER'):
+            for other_roles in ([], ['BUSINESS_HEAD', 'SHOWROOM_MANAGER', 'MANAGER_KMU']):
+                with self.subTest(role=role, other_roles=other_roles):
+                    self.login([role, *other_roles], 'unmapped')
+                    data = self.client.get('/api/monitor', headers=self.headers).get_json()
+                    self.assertEqual(data['total'], 3)
+                    self.assertEqual(data['stats']['pieces'], 6)
+                    self.assertEqual(data['options']['location'], ['Branch 1', 'Branch 2', 'Branch 3'])
+                    self.assertIn('Supplier 1', data['html'])
+                    self.assertIn('Supplier 3', data['html'])
+                    self.assertNotIn('XXX', data['html'])
+
+    def test_underscore_checker_keeps_selected_filters_and_can_export_all_rows(self):
+        self.login(['CUSTOMER_OREDR_CHECKER', 'SHOWROOM_MANAGER'], 'unmapped')
+        data = self.client.get('/api/monitor?location=Branch+2', headers=self.headers).get_json()
+        self.assertEqual(data['total'], 1)
+        self.assertEqual(data['stats']['pieces'], 2)
+        with patch('app.utils.decorators.get_user_permissions', return_value={'report.export'}):
+            exported = self.client.get('/api/monitor/export', headers=self.headers)
+        self.assertEqual(exported.status_code, 200)
+        for supplier in ('Supplier 1', 'Supplier 2', 'Supplier 3'):
+            self.assertIn(supplier, exported.text)
+        self.assertNotIn('XXX', exported.text)
+
+    def test_underscore_checker_still_requires_export_permission(self):
+        self.login(['CUSTOMER_OREDR_CHECKER'], 'unmapped')
+        with patch('app.utils.decorators.get_user_permissions', return_value=set()):
+            self.assertEqual(self.client.get('/api/monitor/export', headers=self.headers).status_code, 403)
 
     def test_admin_all_rows_and_filters(self):
         self.login(['ADMIN'])
