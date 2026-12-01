@@ -3180,6 +3180,10 @@ document.addEventListener('DOMContentLoaded', () => {
         fetchSyncLogsData(syncLogsCurrentPage);
     }
 
+    window.refreshSyncLogs = function () {
+        return fetchSyncLogsData(syncLogsCurrentPage);
+    }
+
     window.toggleSyncLogsToday = function () {
         syncLogsTodayFilter = !syncLogsTodayFilter;
         syncLogsCurrentPage = 1;
@@ -3211,7 +3215,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const prevBtn = document.getElementById('syncLogsPrevBtn');
         const nextBtn = document.getElementById('syncLogsNextBtn');
         const pageInfo = document.getElementById('syncLogsPageInfo');
+        const refreshBtn = document.getElementById('syncLogsRefreshBtn');
 
+        if (refreshBtn) refreshBtn.disabled = true;
         if (prevBtn) prevBtn.disabled = true;
         if (nextBtn) nextBtn.disabled = true;
 
@@ -3267,6 +3273,8 @@ document.addEventListener('DOMContentLoaded', () => {
             syncLogsEmpty.classList.remove('hidden');
             syncLogsEmpty.innerHTML = '<p class="text-sm text-red-500">Failed to load logs</p>';
             syncLogsMetrics.textContent = 'Error loading logs';
+        } finally {
+            if (refreshBtn) refreshBtn.disabled = false;
         }
     }
 
