@@ -1,41 +1,63 @@
-<div id="tab-my-login-activity" class="tab-pane hidden">
-    <section class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm">
-        <div class="p-4 border-b border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h3 class="text-sm font-bold text-gray-800 dark:text-gray-100">My Login Activity</h3>
-                <p class="text-xs text-gray-500 mt-1">Your current session and recent login attempts. All times are in IST.</p>
-            </div>
-            <button type="button" id="my-login-refresh" class="px-3 py-2 rounded bg-primary text-white text-xs font-bold disabled:opacity-50">Refresh</button>
+<div id="tab-my-login-activity" class="tab-pane hidden login-activity">
+    <header class="la-header">
+        <div>
+            <h2>My Login Activity</h2>
+            <p>Your session and sign-in history. All times in IST.</p>
         </div>
-        <p id="my-login-message" role="status" aria-live="polite" class="px-4 py-3 text-xs text-gray-500">Loading login activity…</p>
-        <div id="my-login-details" class="hidden">
-            <dl class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 p-4 text-xs">
-                <div><dt class="text-gray-500">Username</dt><dd id="my-login-username" class="font-semibold mt-1 break-words"></dd></div>
-                <div><dt class="text-gray-500">User ID</dt><dd id="my-login-user-id" class="font-semibold mt-1 break-words"></dd></div>
-                <div><dt class="text-gray-500">Session status</dt><dd id="my-login-status" class="font-semibold mt-1"></dd></div>
-                <div><dt class="text-gray-500">Current login time</dt><dd id="my-login-time" class="mt-1"></dd></div>
-                <div><dt class="text-gray-500">Last activity (this refresh)</dt><dd id="my-login-last-activity" class="mt-1"></dd></div>
-                <div><dt class="text-gray-500">Current IP address</dt><dd id="my-login-ip" class="mt-1 break-words"></dd></div>
-                <div class="sm:col-span-2 xl:col-span-3"><dt class="text-gray-500">Browser / device</dt><dd id="my-login-device" class="mt-1 break-words"></dd></div>
+        <div class="la-header-actions">
+            <span id="my-login-message" role="status" aria-live="polite">Loading login activity…</span>
+            <button type="button" id="my-login-refresh" class="la-button">
+                <span class="material-symbols-outlined" aria-hidden="true">refresh</span> Refresh
+            </button>
+        </div>
+    </header>
+    <div id="my-login-details" class="hidden la-content">
+        <section class="la-card" aria-labelledby="la-session-title">
+            <div class="la-session-heading">
+                <div class="la-identity">
+                    <span id="my-login-avatar" class="la-avatar" aria-hidden="true">—</span>
+                    <div>
+                        <p id="la-session-title" class="la-eyebrow">Current session</p>
+                        <h3 id="my-login-username">—</h3>
+                        <p class="la-user-id">User ID <span id="my-login-user-id">—</span></p>
+                    </div>
+                </div>
+                <span class="la-badge la-success"><span class="la-dot" aria-hidden="true"></span><span id="my-login-status">Active</span></span>
+            </div>
+            <dl class="la-session-grid">
+                <div><dt><span class="material-symbols-outlined" aria-hidden="true">login</span>Signed in</dt><dd id="my-login-time">—</dd></div>
+                <div><dt><span class="material-symbols-outlined" aria-hidden="true">schedule</span>Last checked</dt><dd id="my-login-last-activity">—</dd></div>
+                <div><dt><span class="material-symbols-outlined" aria-hidden="true">lan</span>Current IP address</dt><dd id="my-login-ip" class="la-mono">—</dd></div>
+                <div><dt><span class="material-symbols-outlined" aria-hidden="true">devices</span>Browser / device</dt><dd id="my-login-device">—</dd></div>
             </dl>
-            <h4 class="px-4 py-3 text-xs font-bold border-t border-gray-100 dark:border-gray-800">Recent login attempts</h4>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-xs">
-                    <thead class="bg-gray-50 dark:bg-gray-800 text-gray-500"><tr>
-                        <th scope="col" class="p-3">Time (IST)</th><th scope="col" class="p-3">IP address</th>
-                        <th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Reason</th>
+            <details class="la-technical">
+                <summary>Technical details</summary>
+                <p class="la-muted">Browser identification</p>
+                <p id="my-login-user-agent" class="la-mono"></p>
+            </details>
+        </section>
+        <section class="la-card la-history" aria-labelledby="la-history-title">
+            <div class="la-history-heading">
+                <div><h3 id="la-history-title">Login history</h3><p>Recent sign-in attempts for your account.</p></div>
+                <span class="la-timezone">IST · UTC+05:30</span>
+            </div>
+            <div class="la-table-scroll" tabindex="0" role="region" aria-label="Login history table">
+                <table class="la-table">
+                    <thead><tr>
+                        <th scope="col">Date &amp; time</th><th scope="col">IP address</th>
+                        <th scope="col">Status</th><th scope="col">Details</th>
                     </tr></thead>
-                    <tbody id="my-login-logs" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
+                    <tbody id="my-login-logs" aria-busy="false"></tbody>
                 </table>
             </div>
-            <div class="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <footer class="la-pagination">
                 <span id="my-login-page" aria-live="polite"></span>
-                <span id="my-login-paging-message" role="status" aria-live="polite" class="text-gray-500"></span>
-                <div class="flex gap-2">
-                    <button type="button" id="my-login-prev" class="px-3 py-2 rounded border disabled:opacity-40" disabled>Previous</button>
-                    <button type="button" id="my-login-next" class="px-3 py-2 rounded border disabled:opacity-40" disabled>Next</button>
-                </div>
-            </div>
-        </div>
-    </section>
+                <span id="my-login-paging-message" role="status" aria-live="polite"></span>
+                <nav aria-label="Login history pages" class="la-page-buttons">
+                    <button type="button" id="my-login-prev" class="la-button" disabled><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span> Previous</button>
+                    <button type="button" id="my-login-next" class="la-button" disabled>Next <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
+                </nav>
+            </footer>
+        </section>
+    </div>
 </div>

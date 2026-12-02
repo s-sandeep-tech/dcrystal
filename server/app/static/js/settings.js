@@ -2325,6 +2325,44 @@ document.addEventListener('DOMContentLoaded', () => {
         timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'medium'
     }) : '—';
 
+    function loginNode(tag, text, className = '') {
+        const element = document.createElement(tag);
+        element.textContent = text;
+        element.className = className;
+        return element;
+    }
+
+    function loginTimestamp(element, value) {
+        element.replaceChildren();
+        const date = value ? new Date(value) : null;
+        if (!date || Number.isNaN(date.getTime())) {
+            element.textContent = '—';
+            return;
+        }
+        element.append(
+            loginNode('span', date.toLocaleDateString('en-IN', {timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric'}), 'la-date'),
+            loginNode('span', date.toLocaleTimeString('en-IN', {timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true}), 'la-time')
+        );
+        element.title = myLoginDate(value) + ' IST';
+    }
+
+    function loginDevice(agent = '') {
+        const browser = /Edg\//.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera' : /Firefox\//.test(agent) ? 'Firefox' : /(?:Chrome|CriOS)\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'Browser';
+        const os = /Android/.test(agent) ? 'Android' : /iPhone|iPad|iPod/.test(agent) ? 'iOS' : /Windows/.test(agent) ? 'Windows' : /Macintosh|Mac OS X/.test(agent) ? 'macOS' : /Linux/.test(agent) ? 'Linux' : '';
+        return os ? `${browser} · ${os}` : browser;
+    }
+
+    function loginAddress(element, value) {
+        const addresses = String(value || '').split(',').map(ip => ip.trim()).filter(Boolean);
+        element.replaceChildren(loginNode('span', addresses[0] || '—', 'la-mono'));
+        if (addresses.length > 1) {
+            const extra = document.createElement('details');
+            extra.appendChild(loginNode('summary', `${addresses.length - 1} additional ${addresses.length === 2 ? 'address' : 'addresses'}`));
+            addresses.slice(1).forEach(ip => extra.appendChild(loginNode('p', ip, 'la-mono la-muted')));
+            element.appendChild(extra);
+        }
+    }
+
     async function fetchMyLoginActivity(page = 1, updateSession = true) {
         if (myLoginRequest) myLoginRequest.abort();
         const controller = new AbortController();
@@ -2350,29 +2388,40 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await res.json();
             if (myLoginRequest !== controller) return;
             const current = data.current_session;
-            const fields = {
-                'username': current.username, 'user-id': current.user_id, 'status': current.status,
-                'time': myLoginDate(current.login_at), 'last-activity': myLoginDate(current.last_activity_at),
-                'ip': current.ip_address, 'device': current.user_agent
-            };
-            if (updateSession) Object.entries(fields).forEach(([key, value]) => {
-                document.getElementById(`my-login-${key}`).textContent = value || '—';
-            });
+            if (updateSession) {
+                const fields = {
+                    'username': current.username, 'user-id': current.user_id, 'status': current.status,
+                    'device': loginDevice(current.user_agent || ''), 'user-agent': current.user_agent,
+                    'avatar': String(current.username || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(name => name[0]).join('').toUpperCase()
+                };
+                Object.entries(fields).forEach(([key, value]) => {
+                    document.getElementById(`my-login-${key}`).textContent = value || '—';
+                });
+                loginTimestamp(document.getElementById('my-login-time'), current.login_at);
+                loginTimestamp(document.getElementById('my-login-last-activity'), current.last_activity_at);
+                loginAddress(document.getElementById('my-login-ip'), current.ip_address);
+            }
             body.replaceChildren();
             data.logs.forEach(log => {
                 const row = document.createElement('tr');
-                [myLoginDate(log.timestamp), log.ip_address, log.status, log.failure_reason?.replaceAll('_', ' ')].forEach(value => {
-                    const cell = document.createElement('td');
-                    cell.className = 'p-3';
-                    cell.textContent = value || '—';
-                    row.appendChild(cell);
-                });
+                const time = document.createElement('td');
+                loginTimestamp(time, log.timestamp);
+                const ip = document.createElement('td');
+                loginAddress(ip, log.ip_address);
+                const status = document.createElement('td');
+                const success = log.status === 'success';
+                const failure = log.status === 'failure';
+                const badge = loginNode('span', success ? 'Success' : failure ? 'Failed' : log.status || 'Unknown', `la-badge ${success ? 'la-success' : failure ? 'la-failure' : 'la-neutral'}`);
+                badge.prepend(loginNode('span', '', 'la-dot'));
+                status.appendChild(badge);
+                const reason = loginNode('td', log.failure_reason?.replaceAll('_', ' ') || '—', 'la-muted');
+                row.append(time, ip, status, reason);
                 body.appendChild(row);
             });
             if (!data.logs.length) {
                 const cell = document.createElement('td');
                 cell.colSpan = 4;
-                cell.className = 'p-4 text-center text-gray-500';
+                cell.className = 'la-empty';
                 cell.textContent = 'No login attempts recorded for your account.';
                 const row = document.createElement('tr');
                 row.appendChild(cell);
@@ -2380,10 +2429,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             myLoginPage = data.page;
             myLoginPages = data.pages;
-            document.getElementById('my-login-page').textContent = data.total ? `Page ${data.page} of ${data.pages} · ${data.total} attempts` : '0 attempts';
+            const first = (data.page - 1) * 10 + 1;
+            const last = first + data.logs.length - 1;
+            document.getElementById('my-login-page').textContent = data.total ? `${data.logs.length ? first : 0}–${data.logs.length ? last : 0} of ${data.total} attempts` : '0 attempts';
             details.classList.remove('hidden');
             document.getElementById('my-login-paging-message').textContent = '';
-            message.textContent = updateSession ? 'Activity updated.' : `Page ${data.page} loaded.`;
+            message.textContent = updateSession ? `Updated at ${new Date(current.last_activity_at).toLocaleTimeString('en-IN', {timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true})} IST` : `Page ${data.page} loaded.`;
         } catch (error) {
             if (!controller.signal.aborted) message.textContent = error.message;
         } finally {

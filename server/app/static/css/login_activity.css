@@ -1,0 +1,67 @@
+.login-activity { --la-bg: #fff; --la-subtle: #f8fafc; --la-border: #e2e8f0; --la-text: #1e293b; --la-muted: #64748b; color: var(--la-text); }
+.dark .login-activity { --la-bg: #111827; --la-subtle: #172131; --la-border: #293548; --la-text: #e2e8f0; --la-muted: #a5b4c8; }
+.login-activity .la-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.login-activity h2 { font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
+.login-activity .la-header p, .login-activity .la-history-heading p { font-size: 13px; color: var(--la-muted); margin-top: 5px; }
+.login-activity .la-header-actions { display: flex; align-items: center; gap: 14px; }
+.login-activity #my-login-message { font-size: 12px; color: var(--la-muted); max-width: 280px; }
+.login-activity .la-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--la-border); background: var(--la-bg); border-radius: 8px; padding: 8px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.login-activity .la-button:hover:enabled { background: var(--la-subtle); border-color: #94a3b8; }
+.login-activity .la-button:disabled { opacity: .4; cursor: default; }
+.login-activity .la-button .material-symbols-outlined { font-size: 17px; }
+.login-activity :is(button, summary, .la-table-scroll):focus-visible { outline: 2px solid #137fec; outline-offset: 3px; }
+.login-activity .la-card { min-width: 0; background: var(--la-bg); border: 1px solid var(--la-border); border-radius: 14px; box-shadow: 0 1px 3px #0f172a05; }
+.login-activity .la-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+.login-activity .la-content.hidden { display: none; }
+.login-activity .la-session-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 24px; }
+.login-activity .la-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.login-activity .la-avatar { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 12px; background: #137fec12; color: #137fec; font-weight: 700; font-size: 17px; }
+.login-activity .la-eyebrow { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--la-muted); font-weight: 600; }
+.login-activity .la-identity h3 { font-size: 17px; font-weight: 650; margin: 2px 0; overflow-wrap: anywhere; }
+.login-activity .la-user-id { font-size: 12px; color: var(--la-muted); }
+.login-activity .la-user-id span { color: var(--la-text); margin-left: 5px; }
+.login-activity .la-badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.login-activity .la-success { color: #047857; background: #ecfdf5; }
+.login-activity .la-failure { color: #b91c1c; background: #fef2f2; }
+.login-activity .la-neutral { color: var(--la-muted); background: var(--la-subtle); }
+.dark .login-activity .la-success { color: #6ee7b7; background: #064e3b66; }
+.dark .login-activity .la-failure { color: #fca5a5; background: #7f1d1d66; }
+.login-activity .la-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.login-activity .la-session-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 22px; padding: 20px 24px; border-top: 1px solid var(--la-border); }
+.login-activity dt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--la-muted); margin-bottom: 8px; }
+.login-activity dt .material-symbols-outlined { font-size: 16px; }
+.login-activity dd { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.login-activity .la-date { display: block; font-weight: 500; white-space: nowrap; }
+.login-activity .la-time { display: block; font-size: 12px; color: var(--la-muted); margin-top: 2px; white-space: nowrap; }
+.login-activity .la-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.login-activity .la-muted { color: var(--la-muted); }
+.login-activity details summary { cursor: pointer; color: var(--la-muted); font-size: 12px; }
+.login-activity details[open] summary { margin-bottom: 8px; }
+.login-activity .la-technical { border-top: 1px solid var(--la-border); padding: 12px 24px; }
+.login-activity .la-technical p { font-size: 12px; margin-top: 6px; overflow-wrap: anywhere; }
+.login-activity .la-history-heading { padding: 20px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.login-activity .la-history-heading h3 { font-size: 15px; font-weight: 650; }
+.login-activity .la-timezone { color: var(--la-muted); font-size: 11px; white-space: nowrap; }
+.login-activity .la-table-scroll { overflow-x: auto; }
+.login-activity .la-table { width: 100%; min-width: 580px; text-align: left; border-collapse: collapse; font-size: 13px; }
+.login-activity .la-table th { padding: 12px 24px; background: var(--la-subtle); color: var(--la-muted); font-size: 11px; font-weight: 600; border-block: 1px solid var(--la-border); }
+.login-activity .la-table td { padding: 13px 24px; border-bottom: 1px solid var(--la-border); vertical-align: top; }
+.login-activity .la-table tr:last-child td { border-bottom: 0; }
+.login-activity .la-table tbody tr:hover { background: var(--la-subtle); }
+.login-activity .la-table tbody[aria-busy="true"] { opacity: .6; }
+.login-activity .la-table details { margin-top: 5px; }
+.login-activity .la-table details p { margin-top: 4px; }
+.login-activity .la-empty { text-align: center; color: var(--la-muted); padding: 36px 24px !important; }
+.login-activity .la-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--la-border); font-size: 12px; color: var(--la-muted); }
+.login-activity .la-page-buttons { display: flex; gap: 8px; margin-left: auto; }
+@media (max-width: 1200px) { .login-activity .la-session-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 640px) {
+    .login-activity .la-header-actions { width: 100%; justify-content: space-between; }
+    .login-activity .la-session-heading, .login-activity .la-history-heading { padding: 18px 16px; }
+    .login-activity .la-session-grid { grid-template-columns: 1fr; padding: 18px 16px; gap: 16px; }
+    .login-activity .la-technical { padding-inline: 16px; }
+    .login-activity .la-table :is(th,td) { padding-inline: 16px; }
+    .login-activity .la-history-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
+    .login-activity .la-pagination { padding: 16px; }
+    .login-activity .la-page-buttons { width: 100%; justify-content: space-between; }
+}
