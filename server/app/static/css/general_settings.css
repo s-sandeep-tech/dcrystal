@@ -1,0 +1,60 @@
+.general-settings { --gs-bg: #fff; --gs-subtle: #f8fafc; --gs-border: #e2e8f0; --gs-text: #1e293b; --gs-muted: #64748b; color: var(--gs-text); max-width: 1100px; }
+.dark .general-settings { --gs-bg: #111827; --gs-subtle: #172131; --gs-border: #293548; --gs-text: #e2e8f0; --gs-muted: #a5b4c8; }
+.general-settings .gs-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.general-settings h2 { font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
+.general-settings .gs-heading p { font-size: 13px; color: var(--gs-muted); margin-top: 5px; }
+.general-settings .gs-personal { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--gs-muted); }
+.general-settings .gs-personal .material-symbols-outlined { font-size: 16px; }
+.general-settings .gs-card { background: var(--gs-bg); border: 1px solid var(--gs-border); border-radius: 14px; box-shadow: 0 1px 3px #0f172a05; }
+.general-settings fieldset { min-width: 0; }
+.general-settings .gs-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 30px; padding: 26px; }
+.general-settings .gs-row + .gs-row { border-top: 1px solid var(--gs-border); }
+.general-settings .gs-label { display: flex; align-items: flex-start; gap: 12px; }
+.general-settings .gs-label h3, .general-settings .gs-label label { font-size: 14px; font-weight: 600; line-height: 1.6; }
+.general-settings .gs-label p { color: var(--gs-muted); font-size: 12px; line-height: 1.6; margin-top: 4px; max-width: 280px; }
+.general-settings .gs-icon { font-size: 19px; color: var(--gs-muted); padding: 9px; border: 1px solid var(--gs-border); background: var(--gs-subtle); border-radius: 10px; flex-shrink: 0; }
+.general-settings .gs-theme-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
+.general-settings .gs-theme-option { position: relative; cursor: pointer; min-width: 0; }
+.general-settings input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.general-settings .gs-theme-preview { height: 65px; display: flex; border: 1px solid var(--gs-border); border-radius: 8px; padding: 7px; gap: 6px; background: #f1f5f9; }
+.general-settings .gs-mini-sidebar { width: 20%; border-radius: 3px; background: #cbd5e1; }
+.general-settings .gs-mini-content { flex: 1; display: grid; gap: 5px; padding-block: 3px; }
+.general-settings .gs-mini-content i { border-radius: 2px; background: white; border: 1px solid #e2e8f0; }
+.general-settings .gs-theme-dark { background: #172131; }
+.general-settings .gs-theme-dark .gs-mini-sidebar { background: #475569; }
+.general-settings .gs-theme-dark i { background: #293548; border-color: #475569; }
+.general-settings .gs-theme-system { background: linear-gradient(90deg,#f1f5f9 50%,#172131 50%); }
+.general-settings .gs-theme-system i { background: linear-gradient(90deg,white 40%,#293548 40%); border-color: #94a3b8; }
+.general-settings .gs-option-label { display: flex; align-items: center; gap: 5px; font-size: 12px; padding-top: 9px; }
+.general-settings .gs-option-label .material-symbols-outlined { font-size: 15px; }
+.general-settings .gs-selection { margin-left: auto; width: 12px; height: 12px; border: 1px solid var(--gs-border); border-radius: 50%; flex-shrink: 0; }
+.general-settings input:checked ~ .gs-theme-preview { border-color: #137fec; box-shadow: 0 0 0 2px #137fec22; }
+.general-settings input:checked ~ .gs-option-label { color: #137fec; font-weight: 600; }
+.general-settings input:checked ~ .gs-option-label .gs-selection { border: 3px solid #137fec; }
+.general-settings .gs-density-options { display: flex; flex-wrap: wrap; gap: 4px; border: 1px solid var(--gs-border); background: var(--gs-subtle); border-radius: 9px; padding: 4px; justify-self: start; }
+.general-settings .gs-density-options label { position: relative; cursor: pointer; }
+.general-settings .gs-density-options label > span { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; border: 1px solid transparent; border-radius: 6px; font-size: 12px; color: var(--gs-muted); }
+.general-settings .gs-density-options .material-symbols-outlined { font-size: 17px; }
+.general-settings .gs-density-options input:checked + span { background: var(--gs-bg); border-color: var(--gs-border); color: var(--gs-text); box-shadow: 0 1px 2px #0f172a08; }
+.general-settings input:focus-visible ~ .gs-theme-preview, .general-settings .gs-density-options input:focus-visible + span { outline: 2px solid #137fec; outline-offset: 3px; }
+.general-settings select { width: 100%; max-width: 100%; border: 1px solid var(--gs-border); border-radius: 8px; background-color: var(--gs-bg); color: var(--gs-text); font-size: 13px; padding: 10px 34px 10px 12px; }
+.general-settings .gs-select-wrap { min-width: 0; }
+.general-settings .gs-zoom-wrap { max-width: 200px; width: 100%; }
+.general-settings .gs-hint { display: block; color: var(--gs-muted); font-size: 11px; margin-top: 7px; }
+.general-settings .gs-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 26px; border-top: 1px solid var(--gs-border); }
+.general-settings #general-preferences-message { color: var(--gs-muted); font-size: 12px; }
+.general-settings #general-preferences-message[data-state=saved] { color: #047857; }
+.dark .general-settings #general-preferences-message[data-state=saved] { color: #6ee7b7; }
+.general-settings #general-preferences-message[data-state=error] { color: #dc2626; }
+.dark .general-settings #general-preferences-message[data-state=error] { color: #fca5a5; }
+.general-settings .gs-actions { display: flex; gap: 14px; align-items: center; margin-left: auto; }
+.general-settings .gs-save { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: 8px; background: #137fec; color: white; font-size: 12px; font-weight: 600; }
+.general-settings .gs-save .material-symbols-outlined { font-size: 17px; }
+.general-settings .gs-save:hover:enabled { background: #096bd0; }
+.general-settings .gs-reset { font-size: 12px; color: var(--gs-muted); padding: 8px 0; }
+.general-settings .gs-reset:hover:enabled { color: var(--gs-text); text-decoration: underline; }
+.general-settings button:disabled { opacity: .45; cursor: default; }
+.general-settings fieldset:disabled .gs-theme-option, .general-settings fieldset:disabled .gs-density-options label { cursor: default; opacity: .6; }
+.general-settings :is(button, select):focus-visible { outline: 2px solid #137fec; outline-offset: 3px; }
+@media (max-width: 1050px) { .general-settings .gs-row { grid-template-columns: 1fr; gap: 20px; } .general-settings .gs-theme-options { max-width: 380px; } .general-settings .gs-select-wrap { max-width: 380px; } .general-settings .gs-zoom-wrap { max-width: 200px; } }
+@media (max-width: 640px) { .general-settings .gs-row { padding: 20px 16px; } .general-settings .gs-label { gap: 10px; } .general-settings .gs-footer { padding: 16px; } .general-settings .gs-actions { width: 100%; justify-content: space-between; } .general-settings .gs-theme-options { gap: 8px; } }
