@@ -1,6 +1,6 @@
 // Values come from the authenticated server render, never shared browser storage.
 (() => {
-    const defaults = {appearance: 'system', table_density: 'comfortable', landing_page: '/', default_zoom: 100};
+    const defaults = {appearance: 'light', table_density: 'comfortable', landing_page: '/', default_zoom: 100};
     window.userPreferences = {...defaults, ...window.userPreferences};
     const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
     window.applyUserPreferences = preferences => {
