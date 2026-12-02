@@ -31,7 +31,7 @@ let state = {
         vendor_type: ''
     },
     expandedSuppliers: new Set(),
-    zoomLevel: 1.0,
+    zoomLevel: window.getDefaultReportZoom?.() || 1.0,
     cachedData: []
 };
 
@@ -58,7 +58,7 @@ function adjustZoom(delta, reset = false) {
     if (reset) {
         state.zoomLevel = 1.0;
     } else {
-        state.zoomLevel = Math.max(0.7, Math.min(1.4, state.zoomLevel + delta));
+        state.zoomLevel = Math.max(0.7, Math.min(1.5, state.zoomLevel + delta));
     }
     const container = document.getElementById('grid-scroll-container');
     if (container) {

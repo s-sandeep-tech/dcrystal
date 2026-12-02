@@ -134,6 +134,7 @@
 
             <!-- Right Column: Content -->
             <div class="flex-1 min-w-0 space-y-6 relative">
+                {% include 'partials/settings/_general.html' %}
                 {% include 'partials/settings/_my_login_activity.html' %}
                 {% include 'partials/settings/_report_menu.html' %}
 
@@ -1865,5 +1866,6 @@
         };
     </script>
     <script src="{{ url_for('static', filename='js/report_menu_settings.js', v='20261129-api-errors') }}"></script>
-    <script src="{{ url_for('static', filename='js/settings.js', v='20261202-my-login-ajax-paging') }}"></script>
+    <script src="{{ url_for('static', filename='js/settings.js', v='20261202-general-preferences') }}"></script>
+    <script src="{{ url_for('static', filename='js/general_settings.js', v='20261202') }}"></script>
     {% endblock %}

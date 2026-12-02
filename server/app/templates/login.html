@@ -152,7 +152,7 @@
                     if (data.force_reset) {
                         window.location.href = '/force-reset';
                     } else {
-                        window.location.href = '/';
+                        window.location.href = data.landing_page || '/';
                     }
                 } else {
                     errorText.textContent = data.msg || 'Authentication failed';

@@ -4,6 +4,9 @@
 <head>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <script>window.userPreferences = {{ general_preferences | default({'appearance': 'system', 'table_density': 'comfortable', 'landing_page': '/', 'default_zoom': 100}) | tojson }};</script>
+    <script src="{{ url_for('static', filename='js/user_preferences.js', v='20261202') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/user_preferences.css', v='20261202') }}">
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
     <script src="{{ url_for('static', filename='js/base.js') }}"></script>
     <title>{% block title %}Enterprise Dashboard{% endblock %}</title>

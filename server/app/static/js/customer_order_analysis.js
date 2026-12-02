@@ -1,4 +1,4 @@
-let currentZoom = parseFloat(localStorage.getItem('customer-order-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let reportController;
 let currentHierarchyMode = 'location';
 let currentSortBy = 'primary';

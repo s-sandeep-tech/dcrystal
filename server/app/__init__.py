@@ -307,7 +307,10 @@ def create_app():
             # Fetch permissions for the logged-in user
             permissions = get_user_permissions(user_id)
         
-        return dict(unread_count=unread_count, permissions=permissions)
+        from .services.user_preferences import general_preferences
+        current_user = User.query.filter_by(user_id=str(user_id)).first() if user_id else None
+        return dict(unread_count=unread_count, permissions=permissions,
+                    general_preferences=general_preferences(current_user))
 
     # Register Error Handlers
     @app.errorhandler(404)

@@ -24,7 +24,7 @@ let branchStatusMultiSelect;
 let makeMultiSelect;
 let collectionMultiSelect;
 let sectionMultiSelect;
-let currentZoom = 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 
 function toggleSectionFilters() {
     const sidebar = document.getElementById('section-filter-sidebar');

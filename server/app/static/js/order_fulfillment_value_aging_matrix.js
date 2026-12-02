@@ -1,4 +1,4 @@
-let currentZoom = parseFloat(localStorage.getItem('matrix-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let locationMultiSelect;
 let purchaseOfficeMultiSelect;
 let supplierNameMultiSelect;

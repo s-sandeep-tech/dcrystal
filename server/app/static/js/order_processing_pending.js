@@ -2,7 +2,7 @@
  * Order Processing Pending Status and Feedback Report JS
  */
 
-let currentZoom = parseFloat(localStorage.getItem('opp-report-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 
 function adjustZoom(delta, reset = false) {
     const tableArea = document.getElementById('table-area');

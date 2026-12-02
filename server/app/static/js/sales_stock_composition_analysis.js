@@ -15,7 +15,7 @@ function resetTopStats() {
 }
 
 let currentSearch = '';
-let currentZoom = 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let searchTimeout = null;
 let appliedCompositionParams = new URLSearchParams();
 let latestSalesDate = '';

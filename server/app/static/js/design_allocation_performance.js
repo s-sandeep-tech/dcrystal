@@ -1,4 +1,4 @@
-let currentZoom = parseFloat(localStorage.getItem('design-allocation-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let currentPage = 1;
 let totalPages = 1;
 let currentSortBy = 'make';

@@ -34,7 +34,7 @@ function stylePurchasePlanTurn(element, includesProjection, defaultColor) {
 }
 
 let purchasePlanSearch = '';
-let purchasePlanZoom = 1.0;
+let purchasePlanZoom = window.getDefaultReportZoom?.() || 1.0;
 let purchasePlanSearchTimeout = null;
 let appliedPurchasePlanParams = new URLSearchParams();
 let latestPurchasePlanSalesDate = '';

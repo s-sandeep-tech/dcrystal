@@ -1,4 +1,4 @@
-let currentZoom = parseFloat(localStorage.getItem('branchweightv2-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let chartInstance = null;
 
 function adjustZoom(delta, reset = false) {

@@ -9,7 +9,7 @@
     const controllers = new Map();
     const expanded = new Set();
     const extraColumns = new Set([...document.querySelectorAll('[data-abc-column]:checked')].map(input => input.dataset.abcColumn));
-    let applied = new URLSearchParams(location.search), data = null, zoom = 1, sequence = 0, selectedDepth = 0;
+    let applied = new URLSearchParams(location.search), data = null, zoom = window.getDefaultReportZoom?.() || 1, sequence = 0, selectedDepth = 0;
     let hierarchySequence = 0;
     const number = value => Number(value).toLocaleString('en-IN', {maximumFractionDigits: 2});
     const percent = value => value == null ? '—' : `${number(value)}%`;
@@ -279,8 +279,10 @@
     }));
     $('collapse').addEventListener('click', () => {expanded.clear(); selectDepth(0); $('search').value = ''; render();});
     document.querySelectorAll('[data-abc-column]').forEach(input => input.addEventListener('change', () => {input.checked ? extraColumns.add(input.dataset.abcColumn) : extraColumns.delete(input.dataset.abcColumn); render();}));
-    function setZoom(value) {zoom = Math.max(.7, Math.min(1.4, Math.round(value * 10) / 10)); $('zoom-reset').textContent = `${Math.round(zoom * 100)}%`; $('zoom-out').disabled = zoom === .7; $('zoom-in').disabled = zoom === 1.4; render();}
+    function setZoom(value) {zoom = Math.max(.7, Math.min(1.5, Math.round(value * 10) / 10)); $('zoom-reset').textContent = `${Math.round(zoom * 100)}%`; $('zoom-out').disabled = zoom === .7; $('zoom-in').disabled = zoom === 1.5; render();}
     $('zoom-out').addEventListener('click', () => setZoom(zoom - .1)); $('zoom-in').addEventListener('click', () => setZoom(zoom + .1)); $('zoom-reset').addEventListener('click', () => setZoom(1));
+    $('zoom-reset').textContent = `${Math.round(zoom * 100)}%`;
+    $('zoom-in').disabled = zoom >= 1.5;
     $('info-open').addEventListener('click', () => $('info').showModal()); $('info-close').addEventListener('click', () => $('info').close());
     $('filter-toggle').addEventListener('click', () => sidebar($('sidebar').hidden));
     document.addEventListener('keydown', event => {if (event.key === 'Escape' && matchMedia('(max-width: 900px)').matches) sidebar(false);});

@@ -93,6 +93,8 @@ def login():
         session['must_reset_password'] = user.must_reset_password
         
         auth_service.handle_successful_login(user, request.remote_addr)
+        from app.services.user_preferences import general_preferences
+        preferences = general_preferences(user)
         
         access_token = create_access_token(
             identity=str(user.id), 
@@ -103,7 +105,8 @@ def login():
         response = jsonify(
             access_token=access_token, 
             user=user.to_dict(),
-            force_reset=user.must_reset_password
+            force_reset=user.must_reset_password,
+            landing_page=preferences['landing_page']
         )
         # Set cookie for session recovery (standard GET requests)
         response.set_cookie('access_token', access_token, 
@@ -248,6 +251,44 @@ def get_my_menus():
     response = jsonify(menus=menus, permissions=perms, sidebar_menus=personal_sidebar(user, menus))
     response.headers['Cache-Control'] = 'no-store'
     return response, 200
+
+
+@auth_bp.route('/me/general-preferences', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required()
+def user_general_preferences():
+    from app.models.preferences import UserGeneralPreference
+    from app.services.user_preferences import DEFAULTS, ZOOM_LEVELS, general_preferences
+    from app.utils.report_catalog import accessible_reports
+
+    user = db.session.get(User, int(get_jwt_identity()))
+    if not user or not user.is_active:
+        return jsonify(msg='Unauthorized'), 401
+    reports = accessible_reports(user)
+    preference = db.session.get(UserGeneralPreference, user.id)
+    if request.method == 'PUT':
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or set(data) != set(DEFAULTS):
+            return jsonify(msg='Provide appearance, table_density, landing_page and default_zoom only.'), 400
+        if (data['appearance'] not in ('light', 'dark', 'system')
+                or data['table_density'] not in ('comfortable', 'compact')
+                or type(data['default_zoom']) is not int or data['default_zoom'] not in ZOOM_LEVELS
+                or not isinstance(data['landing_page'], str)):
+            return jsonify(msg='Invalid general preferences.'), 400
+        allowed = {'/', *(report['href'] for report in reports)}
+        if data['landing_page'] not in allowed:
+            return jsonify(msg='Choose a landing page you can access.'), 403
+        if preference is None:
+            preference = UserGeneralPreference(user_id=user.id)
+            db.session.add(preference)
+        for key, value in data.items():
+            setattr(preference, key, value)
+        db.session.commit()
+    elif request.method == 'DELETE' and preference is not None:
+        db.session.delete(preference)
+        db.session.commit()
+    response = jsonify(preferences=general_preferences(user, reports), reports=reports)
+    response.headers['Cache-Control'] = 'no-store'
+    return response
 
 
 @auth_bp.route('/me/sidebar-preferences', methods=['GET', 'PUT', 'DELETE'])

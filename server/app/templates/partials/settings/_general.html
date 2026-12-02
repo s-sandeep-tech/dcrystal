@@ -1,0 +1,46 @@
+<div id="tab-general" class="tab-pane hidden">
+    <section class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm">
+        <div class="p-5 border-b border-gray-100 dark:border-gray-800">
+            <h3 class="text-sm font-bold text-gray-800 dark:text-gray-100">General Settings</h3>
+            <p class="text-xs text-gray-500 mt-1">Personalize your workspace. These preferences apply only to your account.</p>
+        </div>
+        <form id="general-preferences-form" class="p-5 space-y-5">
+            <fieldset id="general-preferences-fields" disabled class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label for="general-appearance" class="block text-xs font-semibold mb-2">Appearance</label>
+                    <select id="general-appearance" class="w-full rounded-lg border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm">
+                        <option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option>
+                    </select>
+                    <p class="text-xs text-gray-500 mt-2">Preview your theme immediately. Save to keep it.</p>
+                </div>
+                <div>
+                    <label for="general-density" class="block text-xs font-semibold mb-2">Table density</label>
+                    <select id="general-density" class="w-full rounded-lg border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm">
+                        <option value="comfortable">Comfortable</option><option value="compact">Compact</option>
+                    </select>
+                    <p class="text-xs text-gray-500 mt-2">Choose the spacing between report table rows.</p>
+                </div>
+                <div>
+                    <label for="general-landing" class="block text-xs font-semibold mb-2">Landing page</label>
+                    <select id="general-landing" class="w-full rounded-lg border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm">
+                        <option value="/">Dashboard</option>
+                    </select>
+                    <p class="text-xs text-gray-500 mt-2">Open this page after login. Only reports you can access are listed.</p>
+                </div>
+                <div>
+                    <label for="general-zoom" class="block text-xs font-semibold mb-2">Default Zoom</label>
+                    <select id="general-zoom" class="w-full rounded-lg border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm">
+                        {% for zoom in [75, 90, 100, 110, 125, 150] %}<option value="{{ zoom }}" {% if zoom == 100 %}selected{% endif %}>{{ zoom }}%</option>{% endfor %}
+                    </select>
+                    <p class="text-xs text-gray-500 mt-2">Starting zoom for reports with zoom controls. You can adjust it during your visit.</p>
+                </div>
+            </fieldset>
+            <p id="general-preferences-message" role="status" aria-live="polite" class="text-xs text-gray-500">Loading preferences…</p>
+            <div class="flex flex-wrap gap-3">
+                <button type="submit" id="general-save" disabled class="bg-primary text-white px-4 py-2 rounded-lg text-xs font-bold disabled:opacity-50">Save Preferences</button>
+                <button type="button" id="general-reset" disabled class="border border-gray-300 dark:border-gray-700 px-4 py-2 rounded-lg text-xs font-bold disabled:opacity-50">Reset to Defaults</button>
+                <button type="button" id="general-retry" class="hidden border px-4 py-2 rounded-lg text-xs">Retry</button>
+            </div>
+        </form>
+    </section>
+</div>

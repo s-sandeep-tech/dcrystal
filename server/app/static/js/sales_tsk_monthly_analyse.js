@@ -10,7 +10,7 @@
     let applied = new URLSearchParams(location.search);
     let loadedOptionsKey = null;
     let pendingOptionsKey = null;
-    let currentZoom = 1;
+    let currentZoom = window.getDefaultReportZoom?.() || 1.0;
     const hierarchySearch = document.getElementById('monthly-hierarchy-search');
     const number = value => Number(value).toLocaleString('en-IN', {maximumFractionDigits: 2});
     const money = value => `${(value / 10000000).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2})} Cr`;

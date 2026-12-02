@@ -1,4 +1,4 @@
-let currentZoom = parseFloat(localStorage.getItem('hm-delay-report-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let allModalRows = [];
 let currentModalSegmentId = null;
 

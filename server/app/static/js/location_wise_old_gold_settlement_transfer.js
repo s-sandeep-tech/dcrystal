@@ -1,4 +1,4 @@
-let currentZoom = parseFloat(localStorage.getItem('oldgold-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let searchTimeout;
 const oldGoldMultiSelects = {};
 

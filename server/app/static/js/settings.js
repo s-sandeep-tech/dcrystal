@@ -2405,7 +2405,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'report-menu': { nav: document.getElementById('nav-report-menu'), pane: document.getElementById('tab-report-menu') },
         'status': { nav: document.getElementById('nav-status'), pane: document.getElementById('tab-status') },
         'report-status': { nav: document.getElementById('nav-report-status'), pane: document.getElementById('tab-report-status') },
-        'general': { nav: document.getElementById('nav-general'), pane: null },
+        'general': { nav: document.getElementById('nav-general'), pane: document.getElementById('tab-general') },
         'notifications': { nav: document.getElementById('nav-notifications'), pane: document.getElementById('tab-notifications') },
         'sessions': { nav: document.getElementById('nav-sessions'), pane: document.getElementById('tab-sessions') },
         'login-logs': { nav: document.getElementById('nav-login-logs'), pane: document.getElementById('tab-login-logs') },

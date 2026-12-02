@@ -1,4 +1,4 @@
-let currentZoom = parseFloat(localStorage.getItem('location-make-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let makeMultiSelect;
 let locationMultiSelect;
 let branchTypeMultiSelect;

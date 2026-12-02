@@ -1,4 +1,4 @@
-let currentZoom = parseFloat(localStorage.getItem('party-design-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let currentPage = parseInt(new URLSearchParams(window.location.search).get('page'), 10) || 1;
 let totalPages = 1;
 let currentSortBy = new URLSearchParams(window.location.search).get('sort_by') || 'hierarchy';

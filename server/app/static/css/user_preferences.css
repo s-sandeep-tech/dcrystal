@@ -1,0 +1,7 @@
+/* Apply density only to report tables, leaving navigation and forms unchanged. */
+html[data-table-density="compact"] main table th,
+html[data-table-density="compact"] main table td {
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.25rem !important;
+}
+html.dark body { color: #e5e7eb; }

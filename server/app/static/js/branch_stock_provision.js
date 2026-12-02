@@ -1,5 +1,5 @@
 // Zoom management
-let currentZoom = parseFloat(localStorage.getItem('branchstock-zoom')) || 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 
 function adjustZoom(delta, reset = false) {
     const tableArea = document.getElementById('table-area');

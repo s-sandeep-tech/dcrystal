@@ -40,7 +40,7 @@ let filterValues = {
 
 let locationMultiSelect = null;
 let searchTimeout = null;
-let currentZoom = 1.0;
+let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let deliveryModalPreviousOverflow = '';
 let collectionSummaryPreviousOverflow = '';
 let collectionSupplierDeliveryController = null;
