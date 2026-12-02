@@ -1,0 +1,40 @@
+<div id="tab-my-login-activity" class="tab-pane hidden">
+    <section class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-sm">
+        <div class="p-4 border-b border-gray-100 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="text-sm font-bold text-gray-800 dark:text-gray-100">My Login Activity</h3>
+                <p class="text-xs text-gray-500 mt-1">Your current session and recent login attempts. All times are in IST.</p>
+            </div>
+            <button type="button" id="my-login-refresh" class="px-3 py-2 rounded bg-primary text-white text-xs font-bold disabled:opacity-50">Refresh</button>
+        </div>
+        <p id="my-login-message" role="status" aria-live="polite" class="px-4 py-3 text-xs text-gray-500">Loading login activity…</p>
+        <div id="my-login-details" class="hidden">
+            <dl class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 p-4 text-xs">
+                <div><dt class="text-gray-500">Username</dt><dd id="my-login-username" class="font-semibold mt-1 break-words"></dd></div>
+                <div><dt class="text-gray-500">User ID</dt><dd id="my-login-user-id" class="font-semibold mt-1 break-words"></dd></div>
+                <div><dt class="text-gray-500">Session status</dt><dd id="my-login-status" class="font-semibold mt-1"></dd></div>
+                <div><dt class="text-gray-500">Current login time</dt><dd id="my-login-time" class="mt-1"></dd></div>
+                <div><dt class="text-gray-500">Last activity (this refresh)</dt><dd id="my-login-last-activity" class="mt-1"></dd></div>
+                <div><dt class="text-gray-500">Current IP address</dt><dd id="my-login-ip" class="mt-1 break-words"></dd></div>
+                <div class="sm:col-span-2 xl:col-span-3"><dt class="text-gray-500">Browser / device</dt><dd id="my-login-device" class="mt-1 break-words"></dd></div>
+            </dl>
+            <h4 class="px-4 py-3 text-xs font-bold border-t border-gray-100 dark:border-gray-800">Recent login attempts</h4>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-gray-50 dark:bg-gray-800 text-gray-500"><tr>
+                        <th scope="col" class="p-3">Time (IST)</th><th scope="col" class="p-3">IP address</th>
+                        <th scope="col" class="p-3">Status</th><th scope="col" class="p-3">Reason</th>
+                    </tr></thead>
+                    <tbody id="my-login-logs" class="divide-y divide-gray-100 dark:divide-gray-800"></tbody>
+                </table>
+            </div>
+            <div class="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <span id="my-login-page" aria-live="polite"></span>
+                <div class="flex gap-2">
+                    <button type="button" id="my-login-prev" class="px-3 py-2 rounded border disabled:opacity-40" disabled>Previous</button>
+                    <button type="button" id="my-login-next" class="px-3 py-2 rounded border disabled:opacity-40" disabled>Next</button>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>

@@ -1,5 +1,5 @@
 from flask import Blueprint, current_app, jsonify, render_template, request, session
-from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
+from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity, get_jwt
 from app.models import User, UserPasswordHistory, LoginAttemptLog, AuditLog
 from app.extensions import db, limiter
 from datetime import datetime, timedelta
@@ -401,6 +401,43 @@ def get_recent_logs():
     } for log in logs])
 
 from sqlalchemy import or_
+
+@auth_bp.route('/my-login-activity', methods=['GET'])
+@jwt_required()
+def get_my_login_activity():
+    """Return only the authenticated account's session and login attempts."""
+    user = db.session.get(User, int(get_jwt_identity()))
+    if not user or not user.is_active:
+        return jsonify(msg='Unauthorized'), 401
+
+    page = max(1, request.args.get('page', 1, type=int))
+    pagination = LoginAttemptLog.query.filter(
+        LoginAttemptLog.user_id == user.user_id
+    ).order_by(LoginAttemptLog.timestamp.desc(), LoginAttemptLog.id.desc()).paginate(
+        page=page, per_page=10, error_out=False
+    )
+    issued_at = get_jwt().get('iat')
+    response = jsonify(
+        current_session={
+            'username': user.username,
+            'user_id': user.user_id,
+            'login_at': datetime.utcfromtimestamp(issued_at).isoformat() + 'Z' if issued_at else None,
+            'last_activity_at': datetime.utcnow().isoformat() + 'Z',
+            'ip_address': request.remote_addr,
+            'user_agent': request.headers.get('User-Agent'),
+            'status': 'Active',
+        },
+        logs=[{
+            'timestamp': log.timestamp.isoformat() + 'Z' if log.timestamp else None,
+            'ip_address': log.ip_address,
+            'status': log.status,
+            'failure_reason': log.failure_reason,
+        } for log in pagination.items],
+        page=pagination.page, pages=pagination.pages, total=pagination.total,
+    )
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
 
 @auth_bp.route('/login-logs', methods=['GET'])
 @jwt_required()

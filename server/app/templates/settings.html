@@ -39,6 +39,11 @@
                             Report Visibility
                         </a>
                         {% endif %}
+                        <a href="?tab=my-login-activity" id="nav-my-login-activity"
+                            class="nav-tab flex items-center gap-3 px-4 py-2.5 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-[11px] font-bold uppercase tracking-wider rounded-lg transition-all">
+                            <span class="material-symbols-outlined text-sm">person</span>
+                            My Login Activity
+                        </a>
                         <a href="?tab=report-menu" id="nav-report-menu"
                             class="nav-tab flex items-center gap-3 px-4 py-2.5 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800/50 text-[11px] font-bold uppercase tracking-wider rounded-lg transition-all">
                             <span class="material-symbols-outlined text-sm">sort</span>
@@ -129,6 +134,7 @@
 
             <!-- Right Column: Content -->
             <div class="flex-1 min-w-0 space-y-6 relative">
+                {% include 'partials/settings/_my_login_activity.html' %}
                 {% include 'partials/settings/_report_menu.html' %}
 
                 <!-- Tab Pane: Application Status -->
@@ -1859,5 +1865,5 @@
         };
     </script>
     <script src="{{ url_for('static', filename='js/report_menu_settings.js', v='20261129-api-errors') }}"></script>
-    <script src="{{ url_for('static', filename='js/settings.js', v='20261129-report-menu') }}"></script>
+    <script src="{{ url_for('static', filename='js/settings.js', v='20261202-my-login-activity') }}"></script>
     {% endblock %}

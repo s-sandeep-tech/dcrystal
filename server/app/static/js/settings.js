@@ -2318,8 +2318,81 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
 
+    let myLoginPage = 1;
+    let myLoginRequest = null;
+    const myLoginDate = value => value ? new Date(value).toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'medium'
+    }) : '—';
+
+    async function fetchMyLoginActivity(page = 1) {
+        if (myLoginRequest) myLoginRequest.abort();
+        const controller = new AbortController();
+        myLoginRequest = controller;
+        const message = document.getElementById('my-login-message');
+        const details = document.getElementById('my-login-details');
+        const refresh = document.getElementById('my-login-refresh');
+        const prev = document.getElementById('my-login-prev');
+        const next = document.getElementById('my-login-next');
+        message.textContent = 'Loading login activity…';
+        details.classList.add('hidden');
+        refresh.disabled = prev.disabled = next.disabled = true;
+        try {
+            const res = await fetch(`/api/auth/my-login-activity?page=${page}`, {
+                headers: window.jwtToken ? { Authorization: `Bearer ${window.jwtToken}` } : {},
+                cache: 'no-store', signal: controller.signal
+            });
+            if (!res.ok) throw new Error(res.status === 401 ? 'Your session has expired. Please sign in again.' : 'Unable to load your login activity. Please refresh to retry.');
+            const data = await res.json();
+            if (myLoginRequest !== controller) return;
+            const current = data.current_session;
+            const fields = {
+                'username': current.username, 'user-id': current.user_id, 'status': current.status,
+                'time': myLoginDate(current.login_at), 'last-activity': myLoginDate(current.last_activity_at),
+                'ip': current.ip_address, 'device': current.user_agent
+            };
+            Object.entries(fields).forEach(([key, value]) => {
+                document.getElementById(`my-login-${key}`).textContent = value || '—';
+            });
+            const body = document.getElementById('my-login-logs');
+            body.replaceChildren();
+            data.logs.forEach(log => {
+                const row = document.createElement('tr');
+                [myLoginDate(log.timestamp), log.ip_address, log.status, log.failure_reason?.replaceAll('_', ' ')].forEach(value => {
+                    const cell = document.createElement('td');
+                    cell.className = 'p-3';
+                    cell.textContent = value || '—';
+                    row.appendChild(cell);
+                });
+                body.appendChild(row);
+            });
+            if (!data.logs.length) {
+                const cell = document.createElement('td');
+                cell.colSpan = 4;
+                cell.className = 'p-4 text-center text-gray-500';
+                cell.textContent = 'No login attempts recorded for your account.';
+                const row = document.createElement('tr');
+                row.appendChild(cell);
+                body.appendChild(row);
+            }
+            myLoginPage = data.page;
+            document.getElementById('my-login-page').textContent = data.total ? `Page ${data.page} of ${data.pages} · ${data.total} attempts` : '0 attempts';
+            prev.disabled = data.page <= 1;
+            next.disabled = data.page >= data.pages;
+            details.classList.remove('hidden');
+            message.textContent = 'Activity updated.';
+        } catch (error) {
+            if (!controller.signal.aborted) message.textContent = error.message;
+        } finally {
+            if (myLoginRequest === controller) refresh.disabled = false;
+        }
+    }
+    document.getElementById('my-login-refresh')?.addEventListener('click', () => fetchMyLoginActivity(myLoginPage));
+    document.getElementById('my-login-prev')?.addEventListener('click', () => fetchMyLoginActivity(myLoginPage - 1));
+    document.getElementById('my-login-next')?.addEventListener('click', () => fetchMyLoginActivity(myLoginPage + 1));
+
     // Tab Switching Logic Extended
     const allTabs = {
+        'my-login-activity': { nav: document.getElementById('nav-my-login-activity'), pane: document.getElementById('tab-my-login-activity') },
         'report-menu': { nav: document.getElementById('nav-report-menu'), pane: document.getElementById('tab-report-menu') },
         'status': { nav: document.getElementById('nav-status'), pane: document.getElementById('tab-status') },
         'report-status': { nav: document.getElementById('nav-report-status'), pane: document.getElementById('tab-report-status') },
@@ -2358,6 +2431,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Execute tab specific triggers
         switch (tabId) {
+            case 'my-login-activity':
+                fetchMyLoginActivity();
+                break;
             case 'report-menu':
                 window.loadReportMenuSettings?.();
                 break;
