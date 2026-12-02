@@ -2319,29 +2319,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
     let myLoginPage = 1;
+    let myLoginPages = 0;
     let myLoginRequest = null;
     const myLoginDate = value => value ? new Date(value).toLocaleString('en-IN', {
         timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'medium'
     }) : '—';
 
-    async function fetchMyLoginActivity(page = 1) {
+    async function fetchMyLoginActivity(page = 1, updateSession = true) {
         if (myLoginRequest) myLoginRequest.abort();
         const controller = new AbortController();
         myLoginRequest = controller;
-        const message = document.getElementById('my-login-message');
+        const message = document.getElementById(updateSession ? 'my-login-message' : 'my-login-paging-message');
         const details = document.getElementById('my-login-details');
         const refresh = document.getElementById('my-login-refresh');
         const prev = document.getElementById('my-login-prev');
         const next = document.getElementById('my-login-next');
-        message.textContent = 'Loading login activity…';
-        details.classList.add('hidden');
+        const body = document.getElementById('my-login-logs');
+        message.textContent = updateSession ? 'Loading login activity…' : `Loading page ${page}…`;
+        body.setAttribute('aria-busy', 'true');
         refresh.disabled = prev.disabled = next.disabled = true;
         try {
             const res = await fetch(`/api/auth/my-login-activity?page=${page}`, {
                 headers: window.jwtToken ? { Authorization: `Bearer ${window.jwtToken}` } : {},
                 cache: 'no-store', signal: controller.signal
             });
-            if (!res.ok) throw new Error(res.status === 401 ? 'Your session has expired. Please sign in again.' : 'Unable to load your login activity. Please refresh to retry.');
+            if (!res.ok) {
+                if (res.status === 401) details.classList.add('hidden');
+                throw new Error(res.status === 401 ? 'Your session has expired. Please sign in again.' : 'Unable to load your login activity. Please retry.');
+            }
             const data = await res.json();
             if (myLoginRequest !== controller) return;
             const current = data.current_session;
@@ -2350,10 +2355,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 'time': myLoginDate(current.login_at), 'last-activity': myLoginDate(current.last_activity_at),
                 'ip': current.ip_address, 'device': current.user_agent
             };
-            Object.entries(fields).forEach(([key, value]) => {
+            if (updateSession) Object.entries(fields).forEach(([key, value]) => {
                 document.getElementById(`my-login-${key}`).textContent = value || '—';
             });
-            const body = document.getElementById('my-login-logs');
             body.replaceChildren();
             data.logs.forEach(log => {
                 const row = document.createElement('tr');
@@ -2375,20 +2379,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 body.appendChild(row);
             }
             myLoginPage = data.page;
+            myLoginPages = data.pages;
             document.getElementById('my-login-page').textContent = data.total ? `Page ${data.page} of ${data.pages} · ${data.total} attempts` : '0 attempts';
-            prev.disabled = data.page <= 1;
-            next.disabled = data.page >= data.pages;
             details.classList.remove('hidden');
-            message.textContent = 'Activity updated.';
+            document.getElementById('my-login-paging-message').textContent = '';
+            message.textContent = updateSession ? 'Activity updated.' : `Page ${data.page} loaded.`;
         } catch (error) {
             if (!controller.signal.aborted) message.textContent = error.message;
         } finally {
-            if (myLoginRequest === controller) refresh.disabled = false;
+            if (myLoginRequest === controller) {
+                refresh.disabled = false;
+                prev.disabled = myLoginPage <= 1;
+                next.disabled = myLoginPage >= myLoginPages;
+                body.setAttribute('aria-busy', 'false');
+            }
         }
     }
     document.getElementById('my-login-refresh')?.addEventListener('click', () => fetchMyLoginActivity(myLoginPage));
-    document.getElementById('my-login-prev')?.addEventListener('click', () => fetchMyLoginActivity(myLoginPage - 1));
-    document.getElementById('my-login-next')?.addEventListener('click', () => fetchMyLoginActivity(myLoginPage + 1));
+    document.getElementById('my-login-prev')?.addEventListener('click', () => fetchMyLoginActivity(myLoginPage - 1, false));
+    document.getElementById('my-login-next')?.addEventListener('click', () => fetchMyLoginActivity(myLoginPage + 1, false));
 
     // Tab Switching Logic Extended
     const allTabs = {
