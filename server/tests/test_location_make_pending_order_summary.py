@@ -32,6 +32,9 @@ class LocationMakePendingOrderTypeFilterTests(unittest.TestCase):
         second = db.session.get(PendingOrderDetailsSnapshot, 2)
         second.state_id, second.state_name, second.bh_emp_code = '7', 'Delhi', '456'
         db.session.commit()
+        with self.app.test_request_context('/?state_id=27,%207'):
+            session['roles'] = ['ADMIN']
+            self.assertEqual([r.id for r in build_filter_query(PendingOrderDetailsSnapshot.query)], [1, 2])
         with self.app.test_request_context('/?state_id=27'):
             session['roles'] = ['ADMIN']
             self.assertEqual([r.id for r in build_filter_query(PendingOrderDetailsSnapshot.query)], [1])

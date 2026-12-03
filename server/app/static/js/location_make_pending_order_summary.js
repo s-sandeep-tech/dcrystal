@@ -1,6 +1,7 @@
 let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let makeMultiSelect;
 let locationMultiSelect;
+let stateMultiSelect;
 let branchTypeMultiSelect;
 let orderTypeMultiSelect;
 let reportController;
@@ -75,6 +76,17 @@ document.addEventListener('DOMContentLoaded', () => {
             cb.checked = selectedLocations.includes(cb.value);
         });
         locationMultiSelect.updateTriggerText();
+        stateMultiSelect = new CustomMultiSelect({
+            containerId: 'filter-state-container',
+            label: 'State',
+            defaultText: 'All States',
+            options: (window.locationMakePendingAvailableStates || []).map(state => ({value: state.id, label: state.name}))
+        });
+        const selectedStates = (urlParams.get('state_id') || '').split(',').map(v => v.trim()).filter(Boolean);
+        document.querySelectorAll('.filter-state-container-checkbox').forEach(cb => {
+            cb.checked = selectedStates.includes(cb.value);
+        });
+        stateMultiSelect.updateTriggerText();
         branchTypeMultiSelect = new CustomMultiSelect({
             containerId: 'filter-branch-type-container',
             label: 'Branch Type',
@@ -129,7 +141,7 @@ function adjustZoom(delta, reset = false) {
 
 function getFilterValues() {
     return {
-        state_id: document.getElementById('filter-state')?.value || '',
+        state_id: stateMultiSelect ? stateMultiSelect.getValues().join(',') : '',
         location: locationMultiSelect ? locationMultiSelect.getValues().join(',') : '',
         division: document.getElementById('filter-division')?.value || '',
         group: document.getElementById('filter-group')?.value || '',
