@@ -361,6 +361,8 @@ def sync_pending_order_details_task(
                 new_records = [{
                     'location': row.get('location'),
                     'branch_id': row.get('branch_id'),
+                    'state_id': str(row['state_id']).strip() if row.get('state_id') is not None else None,
+                    'state_name': str(row['state_name']).strip() if row.get('state_name') is not None else None,
                     'supplier': row.get('supplier'),
                     'order_date': row.get('order_date'),
                     'order_type': row.get('order_type'),

@@ -221,6 +221,16 @@
             <div id="filter-location-container"></div>
 
             <div class="space-y-1">
+                <label for="filter-state" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">State</label>
+                <select id="filter-state" class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
+                    <option value="">All States</option>
+                    {% for state in filter_options.states %}
+                    <option value="{{ state.id }}" {% if request.args.get('state_id') == state.id %}selected{% endif %}>{{ state.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="space-y-1">
                 <label for="filter-business-head" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Business Head</label>
                 <select id="filter-business-head" class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                     <option value="">All Business Heads</option>
@@ -426,7 +436,7 @@
     window.locationMakePendingAvailableBranchTypes = {{ filter_options.branch_types | tojson | safe }};
     window.locationMakePendingAvailableOrderTypes = {{ filter_options.order_types | tojson | safe }};
 </script>
-<script src="{{ url_for('static', filename='js/location_make_pending_order_summary.js') }}"></script>
+<script src="{{ url_for('static', filename='js/location_make_pending_order_summary.js', v='20261203-state-filter') }}"></script>
 
 <!-- Global fixed tooltip -->
 <div id="global-info-tooltip"

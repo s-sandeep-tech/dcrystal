@@ -117,6 +117,16 @@ def apply_visibility_filter(query):
     return apply_owner_visibility_filter(query)
 
 
+def get_state_filter_options():
+    state_id = func.trim(PendingOrderDetailsSnapshot.state_id)
+    state_name = func.trim(PendingOrderDetailsSnapshot.state_name)
+    query = db.session.query(state_id, state_name).filter(
+        state_id.isnot(None), state_id != '', state_name.isnot(None), state_name != ''
+    )
+    rows = apply_visibility_filter(query).distinct().order_by(state_name, state_id).all()
+    return [{'id': row[0], 'name': row[1]} for row in rows]
+
+
 def build_filter_query(base_query):
     business_head = request.args.get('business_head', '')
     search = request.args.get('search', '').strip()
@@ -140,8 +150,11 @@ def build_filter_query(base_query):
     branch_type = request.args.get('branch_type', '')
     qc_ro = request.args.get('qc_ro', '')
     location = request.args.get('location', '')
+    state_ids = split_filter_values(request.args.get('state_id', ''))
 
     query = base_query
+    if state_ids:
+        query = query.filter(func.trim(PendingOrderDetailsSnapshot.state_id).in_(state_ids))
     if business_head:
         query = query.filter(PendingOrderDetailsSnapshot.business_head_name == business_head)
 
@@ -241,6 +254,7 @@ def location_make_pending_order_summary():
             return [r[0] for r in query.distinct().order_by(column).all()]
 
         filter_options = {
+            'states': get_state_filter_options(),
             'business_heads': get_distinct_list(PendingOrderDetailsSnapshot.business_head_name),
             'locations': get_distinct_list(PendingOrderDetailsSnapshot.location),
             'divisions': get_distinct_list(PendingOrderDetailsSnapshot.division),

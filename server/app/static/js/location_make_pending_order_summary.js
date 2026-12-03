@@ -129,6 +129,7 @@ function adjustZoom(delta, reset = false) {
 
 function getFilterValues() {
     return {
+        state_id: document.getElementById('filter-state')?.value || '',
         location: locationMultiSelect ? locationMultiSelect.getValues().join(',') : '',
         division: document.getElementById('filter-division')?.value || '',
         group: document.getElementById('filter-group')?.value || '',

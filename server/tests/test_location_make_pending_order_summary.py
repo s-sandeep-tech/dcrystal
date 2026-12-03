@@ -4,7 +4,7 @@ from flask import Flask, session
 from app.extensions import db
 from app.models.snapshots import PendingOrderDetailsSnapshot, BranchAuthoritySnapshot
 from app.dashboard.routes.location_make_pending_order_summary import (
-    build_filter_query, apply_visibility_filter,
+    build_filter_query, apply_visibility_filter, get_state_filter_options,
     get_location_make_pending_order_summary_leaf_detail,
 )
 
@@ -25,6 +25,32 @@ class LocationMakePendingOrderTypeFilterTests(unittest.TestCase):
             PendingOrderDetailsSnapshot(id=3, supplier='AACHAL JEWELLERS', location='CHENNAI', make='MAKE_C', order_type='REPAIR'),
         ])
         db.session.commit()
+
+    def test_state_filter_and_options_respect_visibility(self):
+        first = db.session.get(PendingOrderDetailsSnapshot, 1)
+        first.state_id, first.state_name, first.bh_emp_code = '27', 'Maharashtra', '123'
+        second = db.session.get(PendingOrderDetailsSnapshot, 2)
+        second.state_id, second.state_name, second.bh_emp_code = '7', 'Delhi', '456'
+        db.session.commit()
+        with self.app.test_request_context('/?state_id=27'):
+            session['roles'] = ['ADMIN']
+            self.assertEqual([r.id for r in build_filter_query(PendingOrderDetailsSnapshot.query)], [1])
+            self.assertEqual(get_state_filter_options(), [
+                {'id': '7', 'name': 'Delhi'}, {'id': '27', 'name': 'Maharashtra'}])
+            session['roles'] = ['BUSINESS_HEAD']
+            session['user_id'] = '456'
+            self.assertEqual(build_filter_query(PendingOrderDetailsSnapshot.query).count(), 0)
+            self.assertEqual(get_state_filter_options(), [{'id': '7', 'name': 'Delhi'}])
+
+    def test_state_filter_all_unknown_and_combined_filters(self):
+        first = db.session.get(PendingOrderDetailsSnapshot, 1)
+        first.state_id, first.state_name = '27', 'Maharashtra'
+        db.session.commit()
+        for params, ids in [('', [1, 2, 3]), ('state_id=27', [1]),
+                            ('state_id=missing', []), ('state_id=27&order_type=CUSTOM', [])]:
+            with self.subTest(params=params), self.app.test_request_context('/?' + params):
+                session['roles'] = ['ADMIN']
+                self.assertEqual([r.id for r in build_filter_query(PendingOrderDetailsSnapshot.query)], ids)
 
     def tearDown(self):
         db.session.remove()

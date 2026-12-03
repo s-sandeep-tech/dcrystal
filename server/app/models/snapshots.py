@@ -2906,6 +2906,8 @@ class PendingOrderDetailsSnapshot(db.Model):
     id = db.Column(db.BigInteger, primary_key=True, autoincrement=True)
     location = db.Column('location', db.Text, nullable=True)
     branch_id = db.Column('branch_id', db.Integer, nullable=True)
+    state_id = db.Column(db.Text, nullable=True, index=True)
+    state_name = db.Column(db.Text, nullable=True)
     supplier = db.Column('supplier', db.Text)
     order_date = db.Column('order_date', db.Date, nullable=True)
     order_type = db.Column('order_type', db.Text)
