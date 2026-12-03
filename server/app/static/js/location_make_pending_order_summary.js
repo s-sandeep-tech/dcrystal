@@ -6,6 +6,19 @@ let branchTypeMultiSelect;
 let orderTypeMultiSelect;
 let reportController;
 
+function toggleLocationMakeFilters() {
+    const sidebar = document.getElementById('location-make-filter-sidebar');
+    const button = document.getElementById('location-make-filter-toggle');
+    if (!sidebar || !button) return;
+    const hide = sidebar.style.display !== 'none';
+    sidebar.style.display = hide ? 'none' : '';
+    button.setAttribute('aria-expanded', String(!hide));
+    const label = hide ? 'Show filters' : 'Hide filters';
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    button.querySelector('.material-symbols-outlined').textContent = hide ? 'filter_alt_off' : 'filter_alt';
+}
+
 window.addEventListener('load', () => loadLocationMakeReport(), { once: true });
 
 async function loadLocationMakeReport() {

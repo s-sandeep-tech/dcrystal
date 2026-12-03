@@ -38,7 +38,12 @@
                     class="ml-2 text-[10px] font-normal px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 rounded uppercase tracking-widest text-gray-500">v1.0</span>
             </h2>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 shrink-0">
+            <button type="button" id="location-make-filter-toggle" onclick="toggleLocationMakeFilters()"
+                aria-controls="location-make-filter-sidebar" aria-expanded="true" aria-label="Hide filters" title="Hide filters"
+                class="inline-flex items-center justify-center w-7 h-7 rounded border border-gray-200 dark:border-gray-700 text-primary hover:bg-blue-50 dark:hover:bg-gray-800 transition-colors">
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">filter_alt</span>
+            </button>
             <div class="flex bg-gray-100 dark:bg-gray-800 rounded p-0.5 items-center mr-2">
                 <button onclick="adjustZoom(-0.1)"
                     class="p-1 px-2 text-[10px] font-bold text-gray-500 hover:text-primary transition-colors"
@@ -208,7 +213,7 @@
 {% endblock %}
 
 {% block sidebar %}
-<aside class="w-64 bg-white dark:bg-background-dark border-l border-gray-200 dark:border-gray-800 flex flex-col shrink-0 overflow-hidden">
+<aside id="location-make-filter-sidebar" class="w-64 bg-white dark:bg-background-dark border-l border-gray-200 dark:border-gray-800 flex flex-col shrink-0 overflow-hidden">
     <div class="p-4 border-b border-gray-200 dark:border-gray-800 flex-1 overflow-y-auto no-scrollbar">
         <div class="flex items-center justify-between mb-4">
             <h2 class="text-xs font-bold flex items-center gap-2">
@@ -429,7 +434,7 @@
     window.locationMakePendingAvailableBranchTypes = {{ filter_options.branch_types | tojson | safe }};
     window.locationMakePendingAvailableOrderTypes = {{ filter_options.order_types | tojson | safe }};
 </script>
-<script src="{{ url_for('static', filename='js/location_make_pending_order_summary.js', v='20261203-state-multiselect') }}"></script>
+<script src="{{ url_for('static', filename='js/location_make_pending_order_summary.js', v='20261203-filter-toggle') }}"></script>
 
 <!-- Global fixed tooltip -->
 <div id="global-info-tooltip"
