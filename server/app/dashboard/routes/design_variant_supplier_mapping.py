@@ -13,10 +13,10 @@ from app.models import DesignVariantSupplierMappingSnapshot, Notification
 logger = logging.getLogger(__name__)
 
 # Status integer mapping for ext_view.vw_design_variant_supplier_mapping.status
-# Verify against ext_view.vw_design_variant_supplier_mapping when connected to VPN/replica.
 STATUS_PENDING_TO_ACCEPT = 0
-STATUS_ACCEPTED = 1
-STATUS_REJECTED = 2
+STATUS_ACCEPTED = 100
+STATUS_REJECTED = 90
+STATUS_REMOVED = -10
 
 
 def _split_filter_values(value):
@@ -58,6 +58,7 @@ def _extract_filter_params():
 
 def _apply_filters(query, params):
     M = DesignVariantSupplierMappingSnapshot
+    query = query.filter(or_(M.status.is_(None), M.status != STATUS_REMOVED))
     search = params['search']
     if search:
         like_term = f"%{search}%"
@@ -93,10 +94,15 @@ def _apply_filters(query, params):
 
 
 def _get_distinct_options(column):
+    M = DesignVariantSupplierMappingSnapshot
     return [
         r[0]
         for r in db.session.query(column)
-        .filter(column.isnot(None), column != '')
+        .filter(
+            or_(M.status.is_(None), M.status != STATUS_REMOVED),
+            column.isnot(None),
+            column != '',
+        )
         .distinct()
         .order_by(column)
         .all()
@@ -125,10 +131,10 @@ def _build_filter_options():
 def _agg_columns():
     M = DesignVariantSupplierMappingSnapshot
     return [
-        func.count(M.id).label('total_designs'),
-        func.coalesce(func.sum(case((M.status == STATUS_ACCEPTED, 1), else_=0)), 0).label('accepted_designs'),
-        func.coalesce(func.sum(case((M.status == STATUS_PENDING_TO_ACCEPT, 1), else_=0)), 0).label('pending_designs'),
-        func.coalesce(func.sum(case((M.status == STATUS_REJECTED, 1), else_=0)), 0).label('rejected_designs'),
+        func.count(func.distinct(M.design_uid)).label('total_designs'),
+        func.count(func.distinct(case((M.status == STATUS_ACCEPTED, M.design_uid), else_=None))).label('accepted_designs'),
+        func.count(func.distinct(case((M.status == STATUS_PENDING_TO_ACCEPT, M.design_uid), else_=None))).label('pending_designs'),
+        func.count(func.distinct(case((M.status == STATUS_REJECTED, M.design_uid), else_=None))).label('rejected_designs'),
         func.coalesce(func.avg(M.average_delivery_days), 0).label('avg_delivery_days'),
     ]
 
