@@ -1,0 +1,107 @@
+{% if not is_child_rows %}
+<table class="enterprise-grid w-full text-[10px] border-collapse bg-white dark:bg-gray-900 sticky-header">
+    <thead>
+        <tr class="bg-gray-50 dark:bg-gray-800/50 text-gray-500 uppercase font-bold text-[8px] tracking-wider">
+            <th class="col-expander text-center px-0 w-8"></th>
+            <th class="text-left px-2">Party / Collection / Section</th>
+            <th class="text-right px-2 bg-gray-100/30">Total Design Count</th>
+            <th class="text-right px-2 bg-emerald-50/20">Accepted Designs Count</th>
+            <th class="text-right px-2 bg-amber-50/20">Pending to Accept Design Count</th>
+            <th class="text-right px-2 bg-red-50/20">Rejected Design Count</th>
+            <th class="text-right px-2 bg-blue-50/20">Average Delivery Days</th>
+        </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+        {% endif %}
+
+        {% for r in rows %}
+        <tr class="parent-row hover:bg-blue-50/30 group animate-fade-in" data-level="{{ r.level }}">
+            <td class="text-center px-0">
+                {% if r.level != 'section' %}
+                <button
+                    onclick="toggleRow(this, '{{ r.level }}', '{{ (r.level == 'party' and r.party or r.collection)|e }}', '{{ (r.level == 'collection' and r.party or '')|e }}')"
+                    class="flex items-center justify-center w-full h-full text-gray-400 group-hover:text-primary transition-colors focus:outline-none">
+                    <span class="material-symbols-outlined text-[14px]">add_circle</span>
+                </button>
+                {% else %}
+                <span class="material-symbols-outlined text-[8px] text-gray-200">fiber_manual_record</span>
+                {% endif %}
+            </td>
+            <td class="px-2 font-bold">
+                <div class="flex items-center gap-1"
+                    style="padding-left: {{ '0px' if r.level == 'party' else ('12px' if r.level == 'collection' else '24px') }}">
+                    <span class="material-symbols-outlined text-[12px] text-gray-300">
+                        {% if r.level == 'party' %}business{% elif r.level == 'collection' %}collections_bookmark{% else %}category{% endif %}
+                    </span>
+                    {% if r.level == 'party' %}
+                    {{ r.party or 'Unknown' }}
+                    {% elif r.level == 'collection' %}
+                    {{ r.collection or 'Unknown' }}
+                    {% else %}
+                    {{ r.section or 'Unknown' }}
+                    {% endif %}
+                </div>
+            </td>
+            <td class="text-right px-2 font-bold text-gray-700 dark:text-gray-200">
+                {{ "{:,}".format(r.total_designs or 0) }}
+            </td>
+            <td class="text-right px-2 font-bold text-emerald-600">
+                {{ "{:,}".format(r.accepted_designs or 0) }}
+            </td>
+            <td class="text-right px-2 font-bold text-amber-600">
+                {{ "{:,}".format(r.pending_designs or 0) }}
+            </td>
+            <td class="text-right px-2 font-bold text-red-600">
+                {{ "{:,}".format(r.rejected_designs or 0) }}
+            </td>
+            <td class="text-right px-2 font-bold text-blue-600">
+                {{ "%.1f"|format(r.avg_delivery_days or 0) }}
+            </td>
+        </tr>
+        {% endfor %}
+
+        {% if not rows and not is_child_rows %}
+        <tr>
+            <td colspan="7" class="p-8 text-center text-gray-400 italic">No data found for the selected filters.</td>
+        </tr>
+        {% endif %}
+
+        {% if not is_child_rows %}
+    </tbody>
+    <tfoot
+        class="bg-gray-50 dark:bg-gray-800 border-t-2 border-gray-200 dark:border-gray-700 font-bold sticky bottom-0 z-10">
+        <tr>
+            <td colspan="2" class="px-2 py-3 text-left uppercase tracking-wider text-gray-500 text-[10px]">Grand Total
+            </td>
+            <td class="text-right px-2">
+                <span class="text-gray-900 dark:text-white text-xs">{{ stats.total_designs if stats else '0' }}</span>
+            </td>
+            <td class="text-right px-2">
+                <span class="text-emerald-600 text-xs">{{ stats.accepted_designs if stats else '0' }}</span>
+            </td>
+            <td class="text-right px-2">
+                <span class="text-amber-600 text-xs">{{ stats.pending_designs if stats else '0' }}</span>
+            </td>
+            <td class="text-right px-2">
+                <span class="text-red-600 text-xs">{{ stats.rejected_designs if stats else '0' }}</span>
+            </td>
+            <td class="text-right px-2">
+                <span class="text-blue-600 text-xs">{{ stats.avg_delivery_days if stats else '0.0' }}</span>
+            </td>
+        </tr>
+    </tfoot>
+</table>
+
+<script id="stats-metadata" type="application/json">
+    {{ stats | tojson }}
+</script>
+
+<div class="pagination-meta hidden" data-page="{{ pagination.page if pagination else 1 }}"
+    data-per-page="{{ pagination.per_page if pagination else 50 }}"
+    data-total="{{ pagination.total if pagination else 0 }}"
+    data-prev-num="{{ pagination.prev_num if pagination and pagination.has_prev else '' }}"
+    data-next-num="{{ pagination.next_num if pagination and pagination.has_next else '' }}"
+    data-has-prev="{{ 'true' if pagination and pagination.has_prev else 'false' }}"
+    data-has-next="{{ 'true' if pagination and pagination.has_next else 'false' }}" data-level="{{ current_level }}">
+</div>
+{% endif %}

@@ -359,6 +359,22 @@
           "section",
           "wide range"
         ]
+      },
+      {
+        "id": "design-variant-supplier-mapping",
+        "title": "Design Variant Supplier Mapping",
+        "href": "/design-variant-supplier-mapping",
+        "icon": "design_services",
+        "description": "Drilldown by party, collection, and section for total, accepted, pending, rejected design counts and average delivery days.",
+        "tags": [
+          "design",
+          "variant",
+          "supplier",
+          "mapping",
+          "party",
+          "collection",
+          "section"
+        ]
       }
     ]
   },

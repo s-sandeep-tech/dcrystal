@@ -72,6 +72,7 @@ def seed_rbac():
             {"title": "Party Order plain and Studed info", "url": "/party-order-lifecycle-performance", "icon": "loop", "order": 71.995},
             {"title": "Party QC Pass & Fail Info", "url": "/party-qc-pass-fail-performance", "icon": "fact_check", "order": 71.998},
             {"title": "Make Wise Design Allocation Info", "url": "/design-allocation-performance", "icon": "category", "order": 71.999},
+            {"title": "Design Variant Supplier Mapping", "url": "/design-variant-supplier-mapping", "icon": "design_services", "order": 71.9995},
             {"title": "Pending Acceptance Report", "url": "/pending-acceptance-feedback", "icon": "assignment_turned_in", "order": 72},
 
 

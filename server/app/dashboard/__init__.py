@@ -14,3 +14,4 @@ from .routes import main, notification, order, short, provision, location_wise_o
 
 
 from .routes import online_provision_stock_status
+from .routes import design_variant_supplier_mapping

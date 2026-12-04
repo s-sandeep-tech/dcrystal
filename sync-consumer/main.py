@@ -67,6 +67,7 @@ try:
         sync_customer_order_analysis_task,
         sync_customer_order_fulfilment_summary_task,
         sync_customer_order_approval_pending_task,
+        sync_design_variant_supplier_mapping_data_task,
         emit_sync_update,
         run_sync_with_retry
     )
@@ -252,6 +253,8 @@ def process_sync_queue():
                         res = sync_customer_order_fulfilment_summary_task()
                     elif task_type in ('customer_order_approval_pending', 'pending_customer_order_approvals'):
                         res = sync_customer_order_approval_pending_task()
+                    elif task_type == 'design_variant_supplier_mapping':
+                        res = sync_design_variant_supplier_mapping_data_task()
                     else:
                         logger.error(f"Unknown sync task type: {task_type}")
 

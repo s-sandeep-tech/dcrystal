@@ -94,6 +94,7 @@ ALLOWED_SYNC_TASKS = {
     'customer_order_fulfilment_summary',
     'customer_order_approval_pending',
     'pending_customer_order_approvals',
+    'design_variant_supplier_mapping',
 }
 
 
@@ -304,6 +305,10 @@ def sync_customer_order_fulfilment_summary_data(user_id=None):
 
 def sync_customer_order_approval_pending_data(user_id=None):
     return enqueue_sync_task('customer_order_approval_pending', user_id)
+
+
+def sync_design_variant_supplier_mapping_data(user_id=None):
+    return enqueue_sync_task('design_variant_supplier_mapping', user_id)
 
 
 

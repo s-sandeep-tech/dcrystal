@@ -206,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const syncWeeklyDeliveryOrderSummaryBtn = document.getElementById('sync-weekly-delivery-order-summary-btn');
     const syncPartyMakeCapacityDetailsBtn = document.getElementById('sync-party-make-capacity-details-btn');
     const syncCustomerOrderFulfilmentSummaryBtn = document.getElementById('sync-customer-order-fulfilment-summary-btn');
+    const syncDesignVariantSupplierMappingBtn = document.getElementById('sync-design-variant-supplier-mapping-btn');
     const syncAllBtn = document.getElementById('sync-all-btn');
     const salesSync = document.getElementById('sync-sales-prediction-btn');
     const salesForecast = document.getElementById('run-sales-forecast-settings');
@@ -315,6 +316,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (syncWeeklyDeliveryOrderSummaryBtn) syncWeeklyDeliveryOrderSummaryBtn.addEventListener('click', () => triggerSync(syncWeeklyDeliveryOrderSummaryBtn, window.SETTINGS_CONFIG.syncWeeklyDeliveryOrderSummaryUrl, 'Weekly Delivery Order Summary Sync', 'weekly_delivery_order_summary'));
     if (syncPartyMakeCapacityDetailsBtn) syncPartyMakeCapacityDetailsBtn.addEventListener('click', () => triggerSync(syncPartyMakeCapacityDetailsBtn, window.SETTINGS_CONFIG.syncPartyMakeCapacityDetailsUrl, 'Supplier Capacity & Backlog Analysis Sync', 'party_make_capacity_details'));
     if (syncCustomerOrderFulfilmentSummaryBtn) syncCustomerOrderFulfilmentSummaryBtn.addEventListener('click', () => triggerSync(syncCustomerOrderFulfilmentSummaryBtn, window.SETTINGS_CONFIG.syncCustomerOrderFulfilmentSummaryUrl, 'Customer Order Fulfilment Summary Sync', 'customer_order_fulfilment_summary'));
+    if (syncDesignVariantSupplierMappingBtn) syncDesignVariantSupplierMappingBtn.addEventListener('click', () => triggerSync(syncDesignVariantSupplierMappingBtn, syncDesignVariantSupplierMappingBtn.dataset.syncUrl || '/settings/sync-design-variant-supplier-mapping', 'Design Variant Supplier Mapping Sync', 'design_variant_supplier_mapping'));
 
 
 
@@ -413,6 +415,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 { url: window.SETTINGS_CONFIG.syncLocationWiseOldGoldSettlementTransferUrl, label: 'Location-wise Old Gold Settlement & Transfer', type: 'location_wise_old_gold_settlement_transfer' },
                 { url: window.SETTINGS_CONFIG.syncWeeklyDeliveryOrderSummaryUrl, label: 'Weekly Delivery Order Summary', type: 'weekly_delivery_order_summary' },
                 { url: window.SETTINGS_CONFIG.syncPartyMakeCapacityDetailsUrl, label: 'Supplier Capacity & Backlog Analysis', type: 'party_make_capacity_details' },
+                { url: '/settings/sync-design-variant-supplier-mapping', label: 'Design Variant Supplier Mapping', type: 'design_variant_supplier_mapping' },
             ];
 
             setSyncLoading(syncAllBtn, 'Processing');

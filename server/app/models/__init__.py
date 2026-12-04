@@ -36,7 +36,8 @@ from .snapshots import (
     DesignAllocationInfoSnapshot,
     LocationWiseOldGoldSettlementTransferSnapshot,
     WeeklyDeliveryOrderSummarySnapshot,
-    PartyMakeCapacityDetailsSnapshot
+    PartyMakeCapacityDetailsSnapshot,
+    DesignVariantSupplierMappingSnapshot
 )
 from .sales_stock_composition_analysis import SalesStockCompositionAnalysisSnapshot
 from .sales_prediction import SalesPredictionSyncRun, SalesTurnoverDailySnapshot, SalesTurnoverForecastRun
@@ -103,6 +104,7 @@ __all__ = [
     'LocationWiseOldGoldSettlementTransferSnapshot',
     'WeeklyDeliveryOrderSummarySnapshot',
     'PartyMakeCapacityDetailsSnapshot',
+    'DesignVariantSupplierMappingSnapshot',
     'CustomerOrderFulfilmentSummarySnapshot',
     'AKTTransactionPerformance'
 ]

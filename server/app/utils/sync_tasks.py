@@ -61,7 +61,8 @@ from ..models.snapshots import (
     PartyQcPassFailSnapshot,
     LocationWiseOldGoldSettlementTransferSnapshot,
     WeeklyDeliveryOrderSummarySnapshot,
-    PartyMakeCapacityDetailsSnapshot
+    PartyMakeCapacityDetailsSnapshot,
+    DesignVariantSupplierMappingSnapshot
 )
 from ..models.sales_stock_composition_analysis import SalesStockCompositionAnalysisSnapshot
 from ..models.customer_order_fulfilment_summary import CustomerOrderFulfilmentSummarySnapshot
@@ -6186,4 +6187,144 @@ def sync_customer_order_approval_pending_task(task_type_override=None, progress_
                 conn.close()
             except Exception:
                 pass
+
+
+def sync_design_variant_supplier_mapping_data_task(
+    task_type_override=None,
+    progress_range=(0, 100),
+    is_subtask=False,
+) -> Dict[str, Any]:
+    """Sync Design Variant Supplier Mapping snapshot from ext_view.vw_design_variant_supplier_mapping."""
+    DATA_TYPE = task_type_override or 'design_variant_supplier_mapping'
+
+    def emit(status, message, progress):
+        emit_combined_sync_update(status, message, progress, DATA_TYPE, progress_range, is_subtask)
+
+    def to_int_or_none(val):
+        if val is None or val == '':
+            return None
+        try:
+            return int(val)
+        except (ValueError, TypeError):
+            return None
+
+    def clean_str(val):
+        if val is None:
+            return None
+        s = str(val).strip()
+        return s if s != '' else None
+
+    max_attempts = 3
+    for attempt in range(1, max_attempts + 1):
+        conn = None
+        try:
+            emit('processing', f'Starting Design Variant Supplier Mapping Sync (Attempt {attempt}/{max_attempts})...', 5)
+
+            conn = get_external_db_connection()
+            conn.set_session(readonly=True, autocommit=False)
+            with conn.cursor() as settings_cursor:
+                settings_cursor.execute("SET LOCAL statement_timeout = '3min'")
+
+            emit('processing', 'Fetching data from Azure PostgreSQL...', 20)
+            started_at = time.monotonic()
+            today = date.today()
+            now = datetime.utcnow()
+            loaded = 0
+            batch_size = 2000
+
+            query = """
+                SELECT
+                    make,
+                    collection,
+                    classification,
+                    division,
+                    "group",
+                    section,
+                    purity,
+                    party,
+                    status,
+                    make_owner,
+                    classification_owner,
+                    collection_owner,
+                    average_delivery_days,
+                    design_uid,
+                    design_no,
+                    design_name
+                FROM ext_view.vw_design_variant_supplier_mapping
+            """
+
+            with conn.cursor(name='design_variant_supplier_mapping_sync', cursor_factory=RealDictCursor) as cursor:
+                cursor.execute(query)
+                source_rows = cursor.fetchmany(batch_size)
+
+                DesignVariantSupplierMappingSnapshot.__table__.create(db.engine, checkfirst=True)
+
+                if db.engine.dialect.name == 'postgresql':
+                    db.session.execute(text("SET LOCAL lock_timeout = '15s'"))
+                    db.session.execute(text("SET LOCAL statement_timeout = '3min'"))
+                    db.session.execute(text(
+                        'LOCK TABLE design_variant_supplier_mapping_snapshots IN SHARE ROW EXCLUSIVE MODE'
+                    ))
+
+                db.session.query(DesignVariantSupplierMappingSnapshot).delete(synchronize_session=False)
+                emit('processing', 'Updating local Design Variant Supplier Mapping snapshot in batches...', 50)
+                next_progress_log = time.monotonic() + 30
+
+                while source_rows:
+                    objects = [
+                        DesignVariantSupplierMappingSnapshot(
+                            make=clean_str(row.get('make')),
+                            collection=clean_str(row.get('collection')),
+                            classification=clean_str(row.get('classification')),
+                            division=clean_str(row.get('division')),
+                            group_name=clean_str(row.get('group')),
+                            section=clean_str(row.get('section')),
+                            purity=clean_str(row.get('purity')),
+                            party=clean_str(row.get('party')),
+                            status=to_int_or_none(row.get('status')),
+                            make_owner=clean_str(row.get('make_owner')),
+                            classification_owner=clean_str(row.get('classification_owner')),
+                            collection_owner=clean_str(row.get('collection_owner')),
+                            average_delivery_days=to_int_or_none(row.get('average_delivery_days')),
+                            design_uid=clean_str(row.get('design_uid')),
+                            design_no=clean_str(row.get('design_no')),
+                            design_name=clean_str(row.get('design_name')),
+                            snapshot_date=today,
+                            updated_at=now,
+                        )
+                        for row in source_rows
+                    ]
+                    db.session.bulk_save_objects(objects)
+                    loaded += len(objects)
+                    elapsed_at = time.monotonic()
+                    if elapsed_at >= next_progress_log:
+                        logger.info('Design Variant Supplier Mapping: loaded %s rows, awaiting commit.', loaded)
+                        emit('processing', f'Loaded {loaded:,} mapping records...', 75)
+                        next_progress_log = elapsed_at + 30
+                    source_rows = cursor.fetchmany(batch_size)
+
+            db.session.commit()
+            clear_report_cache()
+            logger.info(
+                'Synced %s Design Variant Supplier Mapping rows in %.2f seconds.',
+                loaded,
+                time.monotonic() - started_at,
+            )
+            emit('success', f'Sync completed! {loaded:,} records updated.', 100)
+            return {'status': 'success', 'count': loaded}
+        except Exception as exc:
+            db.session.rollback()
+            logger.exception('Design Variant Supplier Mapping sync failed (attempt %s/%s)', attempt, max_attempts)
+            if attempt == max_attempts:
+                message = f'Sync failed after {max_attempts} attempts: {exc}'
+                emit('error', message, 0)
+                return {'status': 'error', 'message': message}
+            emit('processing', f'Attempt {attempt}/{max_attempts} failed. Retrying in 5s...', 0)
+        finally:
+            if conn:
+                try:
+                    conn.close()
+                except Exception:
+                    logger.warning('Failed to close design variant supplier mapping source connection', exc_info=True)
+        time.sleep(5)
 

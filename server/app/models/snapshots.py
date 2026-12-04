@@ -3608,9 +3608,46 @@ class PartyMakeCapacityDetailsSnapshot(db.Model):
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
     def to_dict(self):
-        return {
-            c.name: getattr(self, c.name).isoformat()
-            if isinstance(getattr(self, c.name), (datetime, date))
-            else getattr(self, c.name)
-            for c in self.__table__.columns
-        }
+        result = {}
+        for attr in self.__mapper__.column_attrs:
+            val = getattr(self, attr.key)
+            result[attr.key] = val.isoformat() if isinstance(val, (datetime, date)) else val
+        return result
+
+
+class DesignVariantSupplierMappingSnapshot(db.Model):
+    __tablename__ = 'design_variant_supplier_mapping_snapshots'
+
+    id = db.Column(
+        db.BigInteger().with_variant(db.Integer, 'sqlite'),
+        primary_key=True,
+        autoincrement=True,
+    )
+    make = db.Column(db.String(150), index=True)
+    collection = db.Column(db.String(200), index=True)
+    classification = db.Column(db.String(150), index=True)
+    division = db.Column(db.String(100), index=True)
+    group_name = db.Column('group', db.String(150), index=True)
+    section = db.Column(db.String(150), index=True)
+    purity = db.Column(db.Text, index=True)
+    party = db.Column(db.String(250), index=True)
+    status = db.Column(db.Integer, index=True)
+
+    make_owner = db.Column(db.String(250), index=True)
+    classification_owner = db.Column(db.String(250), index=True)
+    collection_owner = db.Column(db.String(250), index=True)
+
+    average_delivery_days = db.Column(db.Integer)
+    design_uid = db.Column(db.Text, index=True)
+    design_no = db.Column(db.String(150), index=True)
+    design_name = db.Column(db.String(255))
+
+    snapshot_date = db.Column(db.Date, nullable=False, default=db.func.current_date())
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    def to_dict(self):
+        result = {}
+        for attr in self.__mapper__.column_attrs:
+            val = getattr(self, attr.key)
+            result[attr.key] = val.isoformat() if isinstance(val, (datetime, date)) else val
+        return result
