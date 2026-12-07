@@ -4,7 +4,7 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/order_status.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/design_variant_supplier_mapping.css', v='20261207-design-gallery') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/design_variant_supplier_mapping.css', v='20261207-ajax-report-v2') }}">
 {% endblock %}
 
 {% block content %}
@@ -100,11 +100,11 @@
         </div>
     </div>
 
-    <div id="design-variant-feedback" class="dv-feedback hidden" role="status" aria-live="polite"><span id="design-variant-message"></span><button type="button" onclick="loadViewData()" id="design-variant-retry" class="hidden">Retry</button></div>
+    <div id="design-variant-feedback" class="dv-feedback" data-loading="true" role="status" aria-live="polite"><span id="design-variant-message">Loading report…</span><button type="button" onclick="loadViewData()" id="design-variant-retry" class="hidden">Retry</button></div>
     <!-- Table Container -->
     <div id="table-area" class="flex-1 overflow-auto relative">
-        <div id="view-design-variant-supplier-mapping" class="dashboard-view">
-            {% include 'partials/_design_variant_supplier_mapping_table.html' %}
+        <div id="view-design-variant-supplier-mapping" class="dashboard-view" aria-busy="true">
+            <div class="dv-initial-loading" data-loading="true" role="status">Loading report data…</div>
         </div>
     </div>
     <dialog id="dv-design-gallery" class="dv-design-dialog" aria-labelledby="dv-design-gallery-title" aria-describedby="dv-design-gallery-scope">
@@ -139,6 +139,8 @@
             <button onclick="resetGlobalFilters()"
                 class="text-primary text-[10px] font-bold uppercase hover:underline">Reset</button>
         </div>
+        <p id="dv-filter-status" class="text-xs text-gray-500" role="status">Loading filters…</p>
+        <button type="button" id="dv-filter-retry" class="text-xs text-primary" hidden>Retry filters</button>
         <div class="space-y-3">
             {% if filter_options.locations %}
             <div class="space-y-1">
@@ -273,7 +275,7 @@
         </div>
     </div>
     <div class="p-4 border-t border-gray-200 dark:border-gray-800">
-        <button onclick="applyGlobalFilters()"
+        <button id="dv-apply-filters" disabled onclick="applyGlobalFilters()"
             class="w-full bg-primary hover:bg-primary/90 text-white font-bold py-2.5 rounded text-[11px] shadow-sm flex items-center justify-center gap-2">
             <span class="material-symbols-outlined text-sm">search_check</span> APPLY FILTERS
         </button>
@@ -286,5 +288,5 @@
 <script>
     window.designVariantAvailableMakes = {{ (filter_options.makes or []) | tojson | safe }};
 </script>
-<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261207-table-gallery') }}"></script>
+<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261207-ajax-report-v2') }}"></script>
 {% endblock %}

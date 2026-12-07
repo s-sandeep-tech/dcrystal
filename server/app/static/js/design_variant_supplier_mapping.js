@@ -46,6 +46,7 @@ async function loadViewData() {
     const message = document.getElementById('design-variant-message');
     const retry = document.getElementById('design-variant-retry');
     feedback.classList.remove('hidden');
+    feedback.dataset.loading = 'true';
     retry.classList.add('hidden');
     message.textContent = 'Updating report…';
     document.getElementById('btn-prev').disabled = document.getElementById('btn-next').disabled = true;
@@ -87,10 +88,17 @@ async function loadViewData() {
         if (error.name === 'AbortError' || controller !== viewController) return;
         console.error('Error loading view:', error);
         message.textContent = 'Unable to update the report. The previous results are still shown.';
+        const initial = activeView.querySelector('.dv-initial-loading');
+        if (initial) {
+            initial.textContent = 'Report data could not be loaded.';
+            initial.dataset.loading = 'false';
+            message.textContent = 'Unable to load the report. Please try again.';
+        }
         retry.classList.remove('hidden');
     } finally {
         if (controller === viewController) {
             activeView.setAttribute('aria-busy', 'false');
+            feedback.dataset.loading = 'false';
             const meta = activeView.querySelector('.pagination-meta');
             if (meta) updatePaginationControls(meta.dataset);
         }
@@ -219,6 +227,7 @@ const FILTER_CONFIGS = {
 };
 
 function applyGlobalFilters() {
+    if (document.getElementById('dv-apply-filters')?.disabled) return;
     const urlParams = new URLSearchParams(window.location.search);
 
     for (const [param, id] of Object.entries(FILTER_CONFIGS)) {
@@ -309,6 +318,44 @@ function changePerPage(perPage) {
     updateUrlAndLoad(urlParams);
 }
 
+async function loadDesignVariantFilterOptions() {
+    const status = document.getElementById('dv-filter-status');
+    const retry = document.getElementById('dv-filter-retry');
+    const apply = document.getElementById('dv-apply-filters');
+    status.textContent = 'Loading filters…';
+    retry.hidden = true;
+    apply.disabled = true;
+    try {
+        const response = await fetch('/api/design-variant-supplier-mapping/filter-options', {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('access_token')}` }
+        });
+        if (!response.ok) throw new Error('Filters unavailable');
+        const options = await response.json();
+        const selected = new URLSearchParams(window.location.search);
+        const names = { division: 'divisions', group: 'groups', purity: 'purities', classification: 'classifications',
+            collection: 'collections', section: 'sections', party: 'parties', classification_owner: 'classification_owners',
+            make_owner: 'make_owners', collection_owner: 'collection_owners' };
+        for (const [param, optionKey] of Object.entries(names)) {
+            const select = document.getElementById(FILTER_CONFIGS[param]);
+            if (!select) continue;
+            const current = selected.get(param) || '';
+            const all = select.options[0].cloneNode(true);
+            all.selected = !current;
+            const values = [...new Set([...(options[optionKey] || []), ...(current ? [current] : [])])];
+            select.replaceChildren(all, ...values.map(value => new Option(value, value, false, value === current)));
+        }
+        const makes = (selected.get('make') || '').split(',').filter(Boolean);
+        makeMultiSelect.populateOptions([...new Set([...(options.makes || []), ...makes])]);
+        document.querySelectorAll('.filter-make-container-checkbox').forEach(cb => { cb.checked = makes.includes(cb.value); });
+        makeMultiSelect.updateTriggerText();
+        status.textContent = '';
+        apply.disabled = false;
+    } catch (_) {
+        status.textContent = 'Unable to load filters.';
+        retry.hidden = false;
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     if (window.matchMedia('(max-width: 800px)').matches) toggleDesignVariantFilters();
     const tableArea = document.getElementById('table-area');
@@ -339,7 +386,19 @@ document.addEventListener('DOMContentLoaded', () => {
         makeMultiSelect.updateTriggerText();
     }
 
-    loadViewData();
+    loadDesignVariantFilterOptions();
+    document.getElementById('dv-filter-retry').onclick = loadDesignVariantFilterOptions;
+
+    // The first page is already server-rendered. Do not run all report
+    // calculations again immediately after opening it.
+    const initialMeta = document.querySelector('#view-design-variant-supplier-mapping .pagination-meta');
+    if (initialMeta) {
+        updatePaginationControls(initialMeta.dataset);
+        updateLevelBadge(initialMeta.dataset.level);
+        document.getElementById('view-design-variant-supplier-mapping').setAttribute('aria-busy', 'false');
+    } else {
+        loadViewData();
+    }
 });
 
 let designGalleryState = null;
@@ -409,6 +468,7 @@ async function loadDesignGalleryPage(page) {
     body.setAttribute('aria-busy', 'true');
     grid.replaceChildren();
     status.textContent = 'Loading design images…';
+    status.dataset.loading = 'true';
     retry.hidden = true;
     prev.disabled = next.disabled = true;
     document.getElementById('dv-design-gallery-pagination').textContent = '';
@@ -430,15 +490,20 @@ async function loadDesignGalleryPage(page) {
         next.disabled = !data.has_next;
         const start = data.designs.length ? (data.page - 1) * data.per_page + 1 : 0;
         const end = data.designs.length ? start + data.designs.length - 1 : 0;
+        const total = data.total ?? state.total;
+        const suffix = total === null ? ' designs' : ` of ${total.toLocaleString()} designs`;
         document.getElementById('dv-design-gallery-pagination').textContent =
-            `${start.toLocaleString()}–${end.toLocaleString()} of ${data.total.toLocaleString()} designs`;
+            `${start.toLocaleString()}–${end.toLocaleString()}${suffix}`;
         body.scrollTop = 0;
     } catch (error) {
         if (error.name === 'AbortError' || designGalleryState !== state || state.controller !== controller) return;
         status.textContent = 'Unable to load design images. Please try again.';
         retry.hidden = false;
     } finally {
-        if (designGalleryState === state && state.controller === controller) body.setAttribute('aria-busy', 'false');
+        if (designGalleryState === state && state.controller === controller) {
+            body.setAttribute('aria-busy', 'false');
+            status.dataset.loading = 'false';
+        }
     }
 }
 
@@ -457,7 +522,8 @@ function openDesignGallery(button) {
         if (name === level) break;
     }
     designGalleryState?.controller?.abort();
-    designGalleryState = { params, page: 1, requestedPage: 1, trigger: button };
+    const count = Number(button.textContent.replace(/[^0-9]/g, ''));
+    designGalleryState = { params, page: 1, requestedPage: 1, trigger: button, total: count || null };
     document.getElementById('dv-design-gallery-scope').textContent = scope.length ? scope.join(' › ') : 'All designs matching the current filters';
     modal.showModal();
     loadDesignGalleryPage(1);

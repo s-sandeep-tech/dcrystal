@@ -5,7 +5,7 @@ REPORT_CACHE_PREFIXES = (
     'opo_', 'pending_acc_', 'rejected_wt_', 'bw_',
     'order_fulfillment_aging_matrix_partial:', 'location_wise_old_gold_report:',
     'pending_order_owner_names:', 'customer_order_owner_names:',
-    'akt_perf_cache_', 'sales-xyz-drilldown:', 'nip-stock-trend:', 'purchase-plan:',
+    'akt_perf_cache_', 'sales-xyz-drilldown:', 'nip-stock-trend:', 'purchase-plan:', 'dv-supplier-mapping:',
 )
 
 

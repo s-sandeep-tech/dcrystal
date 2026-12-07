@@ -1,10 +1,11 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import logging
+from types import SimpleNamespace
 
 from flask import jsonify, render_template, request, session
 from flask_jwt_extended import jwt_required
-from sqlalchemy import case, func, or_
+from sqlalchemy import and_, case, func, or_, text
 
 from app.dashboard import dashboard_bp
 from app.extensions import db
@@ -12,6 +13,7 @@ from app.models import DesignVariantSupplierMappingSnapshot, Notification
 from app.utils.decorators import require_report_access
 from app.utils.design_images import lookup_design_image_urls
 from app.utils.sync_tasks import get_external_db_connection
+from app.services.design_variant_supplier_cache import cached_mapping_value
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +100,24 @@ def _apply_filters(query, params):
 
 def _get_distinct_options(column):
     M = DesignVariantSupplierMappingSnapshot
+    if db.engine.dialect.name == 'postgresql':
+        # Walk the existing per-column B-tree one distinct value at a time.
+        # SELECT DISTINCT otherwise scans millions of repeated index entries.
+        name = db.engine.dialect.identifier_preparer.quote(column.name)
+        query = text(f"""
+            WITH RECURSIVE choices(value) AS (
+                (SELECT {name} FROM design_variant_supplier_mapping_snapshots
+                 WHERE {name} > '' AND (status IS NULL OR status <> -10)
+                 ORDER BY {name} LIMIT 1)
+                UNION ALL
+                SELECT (SELECT {name} FROM design_variant_supplier_mapping_snapshots
+                        WHERE {name} > choices.value AND (status IS NULL OR status <> -10)
+                        ORDER BY {name} LIMIT 1)
+                FROM choices WHERE choices.value IS NOT NULL
+            )
+            SELECT value FROM choices WHERE value IS NOT NULL
+        """)
+        return [row[0] for row in db.session.execute(query)]
     return [
         r[0]
         for r in db.session.query(column)
@@ -113,7 +133,7 @@ def _get_distinct_options(column):
     ]
 
 
-def _build_filter_options():
+def _load_filter_options():
     M = DesignVariantSupplierMappingSnapshot
     return {
         'locations': [],
@@ -131,6 +151,32 @@ def _build_filter_options():
     }
 
 
+def _build_filter_options():
+    return cached_mapping_value('options', {}, _load_filter_options)
+
+
+def _aggregate_designs(base_query, group_cols):
+    """Deduplicate once per design/group; preserve the original row-weighted AVG."""
+    M = DesignVariantSupplierMappingSnapshot
+    groups = [col.label(f'g{index}') for index, col in enumerate(group_cols)]
+    designs = base_query.with_entities(
+        *groups, M.design_uid.label('uid'),
+        func.max(case((M.status == STATUS_ACCEPTED, 1), else_=0)).label('accepted'),
+        func.max(case((M.status == STATUS_PENDING_TO_ACCEPT, 1), else_=0)).label('pending'),
+        func.max(case((M.status == STATUS_REJECTED, 1), else_=0)).label('rejected'),
+        func.sum(M.average_delivery_days).label('delivery_sum'),
+        func.count(M.average_delivery_days).label('delivery_count'),
+    ).group_by(*group_cols, M.design_uid).subquery()
+    cols = [designs.c[f'g{index}'] for index in range(len(group_cols))]
+    return db.session.query(
+        *cols, func.count(designs.c.uid).label('total_designs'),
+        func.sum(case((designs.c.uid.isnot(None), designs.c.accepted), else_=0)).label('accepted_designs'),
+        func.sum(case((designs.c.uid.isnot(None), designs.c.pending), else_=0)).label('pending_designs'),
+        func.sum(case((designs.c.uid.isnot(None), designs.c.rejected), else_=0)).label('rejected_designs'),
+        func.coalesce(func.sum(designs.c.delivery_sum) / func.nullif(func.sum(designs.c.delivery_count), 0), 0).label('avg_delivery_days'),
+    ).group_by(*cols).order_by(*cols)
+
+
 def _agg_columns():
     M = DesignVariantSupplierMappingSnapshot
     return [
@@ -142,8 +188,8 @@ def _agg_columns():
     ]
 
 
-def _compute_stats(params):
-    agg_q = _apply_filters(db.session.query(*_agg_columns()), params)
+def _calculate_stats(params):
+    agg_q = _aggregate_designs(_apply_filters(db.session.query(DesignVariantSupplierMappingSnapshot), params), [])
     aggs = agg_q.first()
 
     total = int(aggs.total_designs or 0) if aggs else 0
@@ -168,6 +214,10 @@ def _compute_stats(params):
         'rejected_perc': _pct(rejected),
         'avg_delivery_days': f"{avg_days:,.1f}",
     }
+
+
+def _compute_stats(params):
+    return cached_mapping_value('stats', params, lambda: _calculate_stats(params))
 
 
 def _resolve_drilldown(params, parent_level=None, parent_value=None, grandparent_value=None):
@@ -201,33 +251,45 @@ def _resolve_drilldown(params, parent_level=None, parent_value=None, grandparent
 
 
 def _fetch_rows(params, page, per_page, parent_level=None, parent_value=None, grandparent_value=None):
-    base_query, group_cols, level = _resolve_drilldown(
-        params,
-        parent_level=parent_level,
-        parent_value=parent_value,
-        grandparent_value=grandparent_value,
-    )
-    main_q = base_query.with_entities(*(group_cols + _agg_columns()))
-    main_q = _apply_filters(main_q, params)
-    main_q = main_q.group_by(*group_cols).order_by(*group_cols)
+    page, per_page = max(1, page), max(1, min(per_page, 100))
 
-    pagination = main_q.paginate(page=page, per_page=per_page, error_out=False)
+    def build():
+        base_query, group_cols, level = _resolve_drilldown(
+            params, parent_level=parent_level, parent_value=parent_value,
+            grandparent_value=grandparent_value,
+        )
+        base_query = _apply_filters(base_query, params)
+        keys_query = base_query.with_entities(*group_cols).group_by(*group_cols).order_by(*group_cols)
+        if parent_level:
+            # Child rows have no pager: do not count the whole grouped result.
+            keys = keys_query.limit(per_page).all()
+            total = len(keys)
+        else:
+            pagination = keys_query.paginate(page=page, per_page=per_page, error_out=False)
+            keys, total = pagination.items, pagination.total
+        rows = []
+        if keys:
+            selection = or_(*[and_(*[col.is_(None) if value is None else col == value
+                                     for col, value in zip(group_cols, key)]) for key in keys])
+            # Calculate detailed totals only for the groups on this page.
+            for r in _aggregate_designs(base_query.filter(selection), group_cols).all():
+                rows.append(dict(
+                    party=r[0] or 'Unknown',
+                    collection=(r[1] or 'Unknown') if level in ('collection', 'section') else '',
+                    section=(r[2] or 'Unknown') if level == 'section' else '', level=level,
+                    total_designs=int(r.total_designs or 0), accepted_designs=int(r.accepted_designs or 0),
+                    pending_designs=int(r.pending_designs or 0), rejected_designs=int(r.rejected_designs or 0),
+                    avg_delivery_days=round(float(r.avg_delivery_days or 0), 1),
+                ))
+        has_next = page * per_page < total
+        return dict(rows=rows, level=level, pagination=dict(
+            page=page, per_page=per_page, total=total, has_prev=page > 1,
+            has_next=has_next, prev_num=page - 1 if page > 1 else None,
+            next_num=page + 1 if has_next else None,
+        ))
 
-    processed_rows = []
-    for r in pagination.items:
-        processed_rows.append({
-            'party': r[0] or 'Unknown',
-            'collection': (r[1] or 'Unknown') if level in ('collection', 'section') else '',
-            'section': (r[2] or 'Unknown') if level == 'section' else '',
-            'level': level,
-            'total_designs': int(r.total_designs or 0),
-            'accepted_designs': int(r.accepted_designs or 0),
-            'pending_designs': int(r.pending_designs or 0),
-            'rejected_designs': int(r.rejected_designs or 0),
-            'avg_delivery_days': round(float(r.avg_delivery_days or 0), 1),
-        })
-
-    return processed_rows, pagination, level
+    data = cached_mapping_value('rows', [params, page, per_page, parent_level, parent_value, grandparent_value], build)
+    return data['rows'], SimpleNamespace(**data['pagination']), data['level']
 
 
 @dashboard_bp.route('/design-variant-supplier-mapping')
@@ -236,27 +298,38 @@ def design_variant_supplier_mapping():
         unread_count = Notification.query.filter_by(is_read=False).count()
         sync_time = datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%I:%M %p")
 
-        params = _extract_filter_params()
-        page = request.args.get('page', 1, type=int)
-        per_page = request.args.get('per_page', 50, type=int)
-
-        filter_options = _build_filter_options()
-        stats = _compute_stats(params)
-        processed_rows, pagination, level = _fetch_rows(params, page, per_page)
-
+        # Render the shell immediately. Large snapshot queries run through the
+        # authenticated AJAX endpoints after the loading state is on screen.
+        filter_options = {key: [] for key in (
+            'locations', 'divisions', 'groups', 'purities', 'classifications', 'makes',
+            'collections', 'sections', 'parties', 'classification_owners', 'make_owners', 'collection_owners',
+        )}
+        stats = dict(total_designs='—', total_designs_raw=0, accepted_designs='—',
+                     pending_designs='—', rejected_designs='—', avg_delivery_days='—',
+                     accepted_perc=0, pending_perc=0, rejected_perc=0)
         return render_template(
             'design_variant_supplier_mapping.html',
             unread_count=unread_count,
             sync_time=sync_time,
             stats=stats,
-            rows=processed_rows,
-            pagination=pagination,
-            current_level=level,
+            rows=[],
+            pagination=None,
+            current_level='party',
             filter_options=filter_options,
         )
     except Exception as exc:
         logger.exception("Error in design_variant_supplier_mapping")
         return f"Error: {exc}", 500
+
+
+@dashboard_bp.route('/api/design-variant-supplier-mapping/filter-options')
+@require_report_access('/design-variant-supplier-mapping')
+def get_design_variant_supplier_mapping_options():
+    try:
+        return jsonify(_build_filter_options())
+    except Exception:
+        logger.exception('Unable to load supplier mapping filter options')
+        return jsonify(message='Unable to load filters. Please try again.'), 503
 
 
 @dashboard_bp.route('/partial/design-variant-supplier-mapping')
@@ -280,7 +353,7 @@ def get_design_variant_supplier_mapping_partial():
             parent_value=parent_value,
             grandparent_value=grandparent_value,
         )
-        stats = _compute_stats(params)
+        stats = None if is_child_rows else _compute_stats(params)
 
         return render_template(
             'partials/_design_variant_supplier_mapping_table.html',
@@ -322,33 +395,42 @@ def get_design_variant_supplier_mapping_images():
     per_page = 24
     M = DesignVariantSupplierMappingSnapshot
     try:
-        query = _apply_filters(db.session.query(M), _extract_filter_params())
+        params = _extract_filter_params()
+        scope_values = {}
+        query = _apply_filters(db.session.query(M), params)
         for scope, column in [('party', M.party), ('collection', M.collection), ('section', M.section)]:
             if level == 'all':
                 break
             value = request.args.get(f'scope_{scope}')
             if value is None:
                 return jsonify(message='Incomplete design selection.'), 400
+            scope_values[scope] = value
             query = _apply_unknown_aware_filter(query, column, value)
             if scope == level:
                 break
-        # Match the report's distinct-design counts even when several mappings
-        # or variants share a UID. Never send all designs to the browser at once.
-        query = query.filter(M.design_uid.isnot(None), M.design_uid != '').with_entities(
-            M.design_uid.label('design_uid'),
-            func.min(M.design_no).label('design_no'),
-            func.min(M.design_name).label('design_name'),
-        ).group_by(M.design_uid).order_by(M.design_uid)
-        pagination = query.paginate(page=page, per_page=per_page, error_out=False)
-        uids = [row.design_uid for row in pagination.items]
-        images = lookup_design_image_urls(uids, get_external_db_connection)
-        response = jsonify(
-            designs=[dict(design_uid=row.design_uid, design_no=row.design_no,
-                          design_name=row.design_name, image_url=images.get(row.design_uid))
-                     for row in pagination.items],
-            page=page, per_page=per_page, total=pagination.total,
-            has_prev=pagination.has_prev, has_next=pagination.has_next,
-        )
+        def build_gallery():
+            # Fetch one extra UUID to detect Next. Avoid a full COUNT/GROUP BY
+            # over millions of mappings just to open a 24-design gallery page.
+            visible = query.filter(M.design_uid.isnot(None), M.design_uid != '')
+            keys = visible.with_entities(M.design_uid).distinct().order_by(M.design_uid).offset(
+                (page - 1) * per_page
+            ).limit(per_page + 1).all()
+            has_next = len(keys) > per_page
+            uids = [row[0] for row in keys[:per_page]]
+            records = visible.filter(M.design_uid.in_(uids)).with_entities(
+                M.design_uid.label('design_uid'), func.min(M.design_no).label('design_no'),
+                func.min(M.design_name).label('design_name'),
+            ).group_by(M.design_uid).order_by(M.design_uid).all() if uids else []
+            images = lookup_design_image_urls(uids, get_external_db_connection)
+            total = ((page - 1) * per_page + len(records)) if not has_next and (records or page == 1) else None
+            return dict(
+                designs=[dict(design_uid=row.design_uid, design_no=row.design_no,
+                              design_name=row.design_name, image_url=images.get(row.design_uid))
+                         for row in records],
+                page=page, per_page=per_page, total=total,
+                has_prev=page > 1, has_next=has_next,
+            )
+        response = jsonify(cached_mapping_value('gallery', [params, level, scope_values, page], build_gallery, ttl=300))
         response.headers['Cache-Control'] = 'no-store'
         return response
     except Exception:

@@ -6282,6 +6282,14 @@ def sync_design_variant_supplier_mapping_data_task(
                 next_progress_log = elapsed_at + 30
 
         db.session.commit()
+        if db.engine.dialect.name == 'postgresql':
+            # Refresh planner estimates after replacing millions of rows.
+            try:
+                with db.engine.begin() as maintenance:
+                    maintenance.execute(text("SET LOCAL lock_timeout = '5s'"))
+                    maintenance.execute(text('ANALYZE design_variant_supplier_mapping_snapshots'))
+            except Exception:
+                logger.warning('Mapping snapshot committed, but planner statistics refresh failed', exc_info=True)
         # The snapshot is already durable. Cache failure must not report the
         # completed data load as failed or trigger another full source fetch.
         cache_warning = None

@@ -49,7 +49,7 @@
 #design-variant-supplier-mapping-main .dv-design-count { color: #137fec; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; text-align: inherit; font-variant-numeric: tabular-nums; }
 #design-variant-supplier-mapping-main .dv-design-count:hover { text-decoration-style: solid; }
 #design-variant-supplier-mapping-main .dv-design-count:disabled { color: var(--dv-muted); text-decoration: none; cursor: default; }
-#design-variant-supplier-mapping-main .dv-design-dialog { width: min(1100px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 48px); padding: 0; margin: auto; border: 1px solid var(--dv-line); border-radius: 14px; background: var(--dv-bg); color: var(--dv-text); box-shadow: 0 24px 80px #0004; }
+#design-variant-supplier-mapping-main .dv-design-dialog { width: 960px; height: 720px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 48px); padding: 0; margin: auto; border: 1px solid var(--dv-line); border-radius: 14px; background: var(--dv-bg); color: var(--dv-text); box-shadow: 0 24px 80px #0004; }
 #design-variant-supplier-mapping-main .dv-design-dialog[open] { display: flex; flex-direction: column; }
 #design-variant-supplier-mapping-main .dv-design-dialog::backdrop { background: #0f172a99; backdrop-filter: blur(3px); }
 #design-variant-supplier-mapping-main .dv-gallery-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--dv-line); flex-shrink: 0; }
@@ -57,7 +57,7 @@
 #design-variant-supplier-mapping-main .dv-gallery-header p { margin: 4px 0 0; color: var(--dv-muted); font-size: 12px; overflow-wrap: anywhere; }
 #design-variant-supplier-mapping-main .dv-gallery-icon-button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; }
 #design-variant-supplier-mapping-main .dv-gallery-icon-button:hover { background: var(--dv-subtle); }
-#design-variant-supplier-mapping-main .dv-gallery-body { min-height: 180px; overflow-y: auto; padding: 20px; }
+#design-variant-supplier-mapping-main .dv-gallery-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px; }
 #design-variant-supplier-mapping-main .dv-gallery-status { color: var(--dv-muted); font-size: 13px; text-align: center; padding: 32px 0; }
 #design-variant-supplier-mapping-main .dv-gallery-status:empty { display: none; }
 #design-variant-supplier-mapping-main .dv-gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
@@ -81,3 +81,16 @@
     #design-variant-supplier-mapping-main .dv-gallery-header, #design-variant-supplier-mapping-main .dv-gallery-footer { padding: 12px; }
     #design-variant-supplier-mapping-main .dv-gallery-media { height: 140px; }
 }
+
+#design-variant-supplier-mapping-main .dv-gallery-status[data-loading=true] { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+#design-variant-supplier-mapping-main .dv-gallery-status[data-loading=true]::before,
+#design-variant-supplier-mapping-main .dv-feedback[data-loading=true]::before,
+#design-variant-supplier-mapping-main .dv-initial-loading[data-loading=true]::before { content: ""; display: inline-block; width: 28px; height: 28px; border: 3px solid var(--dv-line); border-top-color: #137fec; border-radius: 50%; animation: dv-loading-spin .8s linear infinite; }
+#design-variant-supplier-mapping-main .dv-feedback[data-loading=true]::before { width: 14px; height: 14px; border-width: 2px; margin-right: 8px; vertical-align: middle; }
+@keyframes dv-loading-spin { to { transform: rotate(360deg); } }
+@media(prefers-reduced-motion: reduce) { #design-variant-supplier-mapping-main [data-loading=true]::before { animation: none; } }
+
+#design-variant-supplier-mapping-main .dv-initial-loading { padding: 48px 16px; color: var(--dv-muted); text-align: center; font-size: 13px; }
+#dv-apply-filters:disabled { opacity: .5; cursor: wait; }
+
+#design-variant-supplier-mapping-main .dv-initial-loading[data-loading=true]::before { display: block; margin: 0 auto 14px; }

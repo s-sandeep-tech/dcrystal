@@ -3618,6 +3618,17 @@ class PartyMakeCapacityDetailsSnapshot(db.Model):
 class DesignVariantSupplierMappingSnapshot(db.Model):
     __tablename__ = 'design_variant_supplier_mapping_snapshots'
 
+    __table_args__ = (
+        db.Index('ix_dvsm_visible_hierarchy', 'party', 'collection', 'section', 'design_uid',
+                 postgresql_include=['status', 'average_delivery_days'],
+                 postgresql_where=db.text('status IS NULL OR status <> -10'),
+                 sqlite_where=db.text('status IS NULL OR status <> -10')),
+        db.Index('ix_dvsm_visible_party_design', 'party', 'design_uid',
+                 postgresql_include=['design_no', 'design_name'],
+                 postgresql_where=db.text('status IS NULL OR status <> -10'),
+                 sqlite_where=db.text('status IS NULL OR status <> -10')),
+    )
+
     id = db.Column(
         db.BigInteger().with_variant(db.Integer, 'sqlite'),
         primary_key=True,
