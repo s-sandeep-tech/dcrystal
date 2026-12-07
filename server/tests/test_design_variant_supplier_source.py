@@ -1,11 +1,11 @@
 import pickle
+import re
+import sqlite3
+from contextlib import contextmanager
 import tempfile
 import unittest
-from datetime import date, datetime
 from unittest.mock import MagicMock, patch
 from uuid import UUID
-
-from psycopg2 import sql
 
 from app.utils import design_variant_supplier_source as source
 
@@ -19,7 +19,7 @@ class MappingSourceTests(unittest.TestCase):
         keys = [[(uid(row[0]),) for row in page] for page in keys]
         conn = MagicMock()
         plain = MagicMock()
-        plain.fetchone.return_value = (uid(upper), datetime(2026, 12, 7), date(2026, 12, 7))
+        plain.fetchone.return_value = (uid(upper),)
         plain.fetchall.side_effect = keys
         data = MagicMock()
         data.fetchmany.side_effect = rows
@@ -34,10 +34,8 @@ class MappingSourceTests(unittest.TestCase):
         return context
 
     def run_fetch(self, connections, batch_size=2):
-        plan = (sql.Identifier('crystal', 'design'), sql.Identifier('uid'), sql.SQL('SELECT page'))
         emit = MagicMock()
         with tempfile.TemporaryFile() as buffer, \
-             patch.object(source, '_source_plan', return_value=plan), \
              patch.object(source.time, 'sleep') as sleep, \
              patch.object(source.logger, 'exception'):
             connect = MagicMock(side_effect=connections)
@@ -66,7 +64,6 @@ class MappingSourceTests(unittest.TestCase):
         conn.set_session.assert_called_once_with(readonly=True, autocommit=False, isolation_level='REPEATABLE READ')
         params = [c.args[1] for c in data.execute.call_args_list]
         self.assertEqual([(p['first'], p['through']) for p in params], [(uid(1), uid(2)), (uid(3), uid(3))])
-        self.assertEqual(params[0]['as_of'], params[1]['as_of'])
         sleep.assert_not_called()
 
     def test_disconnect_retains_previous_page_and_truncates_partial_page(self):
@@ -111,9 +108,7 @@ class MappingSourceTests(unittest.TestCase):
             [[{'v': 'kept'}], [], [{'v': 'partial'}], RuntimeError('disconnected')])
         failures = [self.connection([[(2,)]], [RuntimeError('disconnected')])[0] for _ in range(9)]
         connections = [first] + failures
-        plan = (sql.Identifier('design'), sql.Identifier('uid'), sql.SQL('SELECT page'))
         with tempfile.TemporaryFile() as buffer, \
-             patch.object(source, '_source_plan', return_value=plan), \
              patch.object(source.time, 'sleep') as sleep, \
              patch.object(source.logger, 'exception'):
             connect = MagicMock(side_effect=connections)
@@ -134,18 +129,104 @@ class MappingSourceTests(unittest.TestCase):
         self.assertEqual((result, pages), (0, []))
         conn.commit.assert_called_once()
 
-    def test_plan_qualifies_every_source_relation_from_view_dependencies(self):
-        names = ['design_variant_supplier_mapping', 'allocation_info', 'identity_user', 'design',
-                 'vw_hierarchy_definition_data', 'hierarchy_master', 'design_variant', 'purity',
-                 'supplier', 'collection_owner_config', 'collection_delivery_days_config']
-        cursor = MagicMock()
-        cursor.fetchall.return_value = [('source_schema', n, i) for i, n in enumerate(names)]
-        table, key, query = source._source_plan(cursor)
-        self.assertEqual(table, sql.Identifier('source_schema', 'design'))
-        self.assertEqual(key, sql.Identifier('uid'))
-        cursor.execute.assert_called_once()
-        cursor.fetchone.assert_not_called()
-        self.assertIsInstance(query, sql.Composed)
-        self.assertIn(repr(sql.Identifier('crystal', 'design_variant_supplier_mapping')), repr(query))
-        for name in names[1:]:
-            self.assertIn(repr(sql.Identifier('source_schema', name)), repr(query))
+    def test_queries_use_only_granted_view_and_distinct_uuid_boundaries(self):
+        conn, plain, data = self.connection([[(1,), (2,)], []], [[{'v': 'row'}], []])
+        self.run_fetch([conn])
+        statements = [c.args[0] for c in plain.execute.call_args_list + data.execute.call_args_list]
+        reads = [s for s in statements if not s.startswith('SET LOCAL')]
+        self.assertTrue(reads)
+        for query in reads:
+            self.assertIn('FROM ext_view.vw_design_variant_supplier_mapping', query)
+            self.assertNotIn('pg_', query)
+            self.assertNotIn('JOIN ', query)
+        key_reads = [q for q in reads if 'LIMIT %(limit)s' in q]
+        self.assertTrue(all('SELECT DISTINCT design_uid' in q for q in key_reads))
+
+    def test_null_design_uid_fails_instead_of_silently_omitting_rows(self):
+        conn, plain, _ = self.connection([], [])
+        plain.fetchone.return_value = (None,)
+        with tempfile.TemporaryFile() as buffer, \
+             patch.object(source.time, 'sleep'), \
+             patch.object(source.logger, 'exception'):
+            with self.assertRaisesRegex(RuntimeError, 'requires non-null design_uid'):
+                source.fetch_mapping_batches(lambda: conn, buffer, MagicMock(), max_attempts=1)
+        conn.close.assert_called_once()
+
+    def test_view_queries_preserve_duplicate_uuid_rows_across_pages(self):
+        # Execute the actual view SELECTs, translating only parameter syntax.
+        raw = sqlite3.connect(':memory:')
+        self.addCleanup(raw.close)
+        raw.execute("ATTACH DATABASE ':memory:' AS ext_view")
+        columns = ['make', 'collection', 'classification', 'division', 'group', 'section',
+                   'purity', 'party', 'status', 'make_owner', 'classification_owner',
+                   'collection_owner', 'average_delivery_days', 'design_uid', 'design_no', 'design_name']
+        definition = ', '.join(f'"{column}" TEXT' for column in columns)
+        raw.execute(f'CREATE TABLE ext_view.test_rows ({definition})')
+        raw.execute('CREATE VIEW ext_view.vw_design_variant_supplier_mapping AS SELECT * FROM test_rows')
+        expected = []
+        for number, count in [(1, 4), (2, 3), (3, 1)]:
+            for index in range(count):
+                name = f'{number}-{index}'
+                expected.append(name)
+                raw.execute('INSERT INTO ext_view.test_rows (design_uid, design_name) VALUES (?, ?)',
+                            (uid(number), name))
+        raw.commit()
+
+        class Cursor:
+            def __init__(self, dictionaries):
+                self.cursor = raw.cursor()
+                self.dictionaries = dictionaries
+
+            def execute(self, query, parameters=None):
+                if query.startswith('SET LOCAL'):
+                    return
+                query = re.sub(r'%\((\w+)\)s', r':\1', query)
+                self.cursor.execute(query, parameters or {})
+
+            def fetchone(self):
+                return self.cursor.fetchone()
+
+            def fetchall(self):
+                return self.cursor.fetchall()
+
+            def fetchmany(self, size):
+                rows = self.cursor.fetchmany(size)
+                if self.dictionaries:
+                    names = [item[0] for item in self.cursor.description]
+                    return [dict(zip(names, row)) for row in rows]
+                return rows
+
+        class Connection:
+            commits = 0
+
+            def set_session(self, **kwargs):
+                pass
+
+            @contextmanager
+            def cursor(self, **kwargs):
+                cursor = Cursor(bool(kwargs.get('name')))
+                try:
+                    yield cursor
+                finally:
+                    cursor.cursor.close()
+
+            def commit(self):
+                raw.commit()
+                self.commits += 1
+
+            def close(self):
+                raw.close()
+
+        connection = Connection()
+        with tempfile.TemporaryFile() as buffer:
+            count = source.fetch_mapping_batches(lambda: connection, buffer, MagicMock(), batch_size=2)
+            buffer.seek(0)
+            names = []
+            while True:
+                try:
+                    names.extend(row['design_name'] for row in pickle.load(buffer))
+                except EOFError:
+                    break
+        self.assertEqual(count, 8)
+        self.assertEqual(sorted(names), sorted(expected))
+        self.assertEqual(connection.commits, 3)  # Two pages plus the terminal empty page.
