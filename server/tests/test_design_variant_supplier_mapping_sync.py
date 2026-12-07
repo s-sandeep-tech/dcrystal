@@ -50,11 +50,15 @@ class DesignVariantSupplierMappingSyncTests(unittest.TestCase):
              patch.object(sync, 'get_external_db_connection', side_effect=connect), \
              patch.object(sync, 'emit_combined_sync_update'), \
              patch.object(sync, 'clear_report_cache') as clear_cache, \
-             patch.object(sync.time, 'sleep'), \
+             patch.object(sync.time, 'sleep') as sleep, \
              patch.object(sync.logger, 'exception'), \
              patch.object(sync.tempfile, 'TemporaryFile', side_effect=buffer), \
              patch.object(self.session, 'bulk_insert_mappings', side_effect=insert):
             result = sync.sync_design_variant_supplier_mapping_data_task()
+        self.assertEqual(len(connections), len(attempts))
+        self.assertEqual(sleep.call_count, len(attempts) - 1)
+        for call in sleep.call_args_list:
+            self.assertEqual(call.args, (5,))
         for connection in connections:
             connection.close.assert_called_once()
             connection.set_session.assert_called_once_with(readonly=True, autocommit=False)
@@ -83,21 +87,20 @@ class DesignVariantSupplierMappingSyncTests(unittest.TestCase):
 
     def test_mid_fetch_disconnect_never_deletes_previous_snapshot(self):
         failure = [[{'design_uid': 'partial'}], RuntimeError('SSL connection closed')]
-        result, calls = self.run_sync([failure] * 3)
+        result, calls = self.run_sync([failure] * 10)
         self.assertEqual(result['status'], 'error')
+        self.assertIn('after 10 attempts', result['message'])
         self.assertEqual(calls, [])
         self.assertEqual(self.session.query(self.model).one().design_uid, 'previous')
 
     def test_retry_discards_partial_source_and_reconnects(self):
-        result, _ = self.run_sync([
-            [[{'design_uid': 'partial'}], RuntimeError('SSL connection closed')],
-            [[{'design_uid': 'complete'}], []],
-        ])
+        failures = [[[{'design_uid': 'partial'}], RuntimeError('SSL connection closed')]] * 9
+        result, _ = self.run_sync(failures + [[[{'design_uid': 'complete'}], []]])
         self.assertEqual(result, {'status': 'success', 'count': 1})
         self.assertEqual(self.session.query(self.model).one().design_uid, 'complete')
 
     def test_local_insert_failure_rolls_back_snapshot_replacement(self):
-        result, _ = self.run_sync([[[{'design_uid': 'new'}], []]] * 3, fail_insert=True)
+        result, _ = self.run_sync([[[{'design_uid': 'new'}], []]] * 10, fail_insert=True)
         self.assertEqual(result['status'], 'error')
         self.assertEqual(self.session.query(self.model).one().design_uid, 'previous')
 

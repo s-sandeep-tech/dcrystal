@@ -6216,7 +6216,7 @@ def sync_design_variant_supplier_mapping_data_task(
         s = str(val).strip()
         return s if s != '' else None
 
-    max_attempts = 3
+    max_attempts = 10
     for attempt in range(1, max_attempts + 1):
         conn = None
         source_buffer = None
