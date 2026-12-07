@@ -6282,14 +6282,26 @@ def sync_design_variant_supplier_mapping_data_task(
                 next_progress_log = elapsed_at + 30
 
         db.session.commit()
-        clear_report_cache()
+        # The snapshot is already durable. Cache failure must not report the
+        # completed data load as failed or trigger another full source fetch.
+        cache_warning = None
+        try:
+            clear_report_cache(redis_client)
+        except Exception:
+            cache_warning = 'Report cache could not be cleared; the snapshot is saved.'
+            logger.warning('Design Variant Supplier Mapping committed, but cache clearing failed', exc_info=True)
         logger.info(
             'Synced %s Design Variant Supplier Mapping rows in %.2f seconds.',
             loaded,
             time.monotonic() - started_at,
         )
-        emit('success', f'Sync completed! {loaded:,} records updated.', 100)
-        return {'status': 'success', 'count': loaded}
+        message = f'Sync completed! {loaded:,} records updated.'
+        result = {'status': 'success', 'count': loaded}
+        if cache_warning:
+            message += f' {cache_warning}'
+            result['warning'] = cache_warning
+        emit('success', message, 100)
+        return result
     except Exception as exc:
         db.session.rollback()
         logger.exception('Design Variant Supplier Mapping sync failed')
