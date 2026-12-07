@@ -46,7 +46,10 @@
                 </div>
             </td>
             <td class="text-right px-2 font-bold text-gray-700 dark:text-gray-200">
-                {{ "{:,}".format(r.total_designs or 0) }}
+                <button type="button" class="dv-design-count" data-design-gallery data-scope-level="{{ r.level }}"
+                    data-scope-party="{{ r.party }}" data-scope-collection="{{ r.collection }}" data-scope-section="{{ r.section }}"
+                    aria-label="View design images for {{ r.party if r.level == 'party' else (r.collection if r.level == 'collection' else r.section) }}"
+                    {% if not r.total_designs %}disabled{% endif %}>{{ "{:,}".format(r.total_designs or 0) }}</button>
             </td>
             <td class="text-right px-2 font-bold text-emerald-600">
                 {{ "{:,}".format(r.accepted_designs or 0) }}
@@ -77,7 +80,8 @@
             <td colspan="2" class="px-2 py-3 text-left uppercase tracking-wider text-gray-500 text-[10px]">Grand Total
             </td>
             <td class="text-right px-2">
-                <span class="text-gray-900 dark:text-white text-xs">{{ stats.total_designs if stats else '0' }}</span>
+                <button type="button" class="dv-design-count" data-design-gallery data-scope-level="all"
+                    aria-label="View images for all filtered designs" {% if not stats or not stats.total_designs_raw %}disabled{% endif %}>{{ stats.total_designs if stats else '0' }}</button>
             </td>
             <td class="text-right px-2">
                 <span class="text-emerald-600 text-xs">{{ stats.accepted_designs if stats else '0' }}</span>

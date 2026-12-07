@@ -4,7 +4,7 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/order_status.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/design_variant_supplier_mapping.css', v='20261204-design') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/design_variant_supplier_mapping.css', v='20261207-design-gallery') }}">
 {% endblock %}
 
 {% block content %}
@@ -107,6 +107,24 @@
             {% include 'partials/_design_variant_supplier_mapping_table.html' %}
         </div>
     </div>
+    <dialog id="dv-design-gallery" class="dv-design-dialog" aria-labelledby="dv-design-gallery-title" aria-describedby="dv-design-gallery-scope">
+        <header class="dv-gallery-header">
+            <div><h2 id="dv-design-gallery-title">Design images</h2><p id="dv-design-gallery-scope"></p></div>
+            <button type="button" id="dv-design-gallery-close" class="dv-gallery-icon-button" aria-label="Close design images" autofocus>
+                <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+        </header>
+        <div class="dv-gallery-body" id="dv-design-gallery-body" aria-busy="false">
+            <div id="dv-design-gallery-status" class="dv-gallery-status" role="status" aria-live="polite"></div>
+            <button type="button" id="dv-design-gallery-retry" class="dv-gallery-button" hidden>Try again</button>
+            <div id="dv-design-gallery-grid" class="dv-gallery-grid"></div>
+        </div>
+        <footer class="dv-gallery-footer">
+            <span id="dv-design-gallery-pagination" aria-live="polite"></span>
+            <div><button type="button" id="dv-design-gallery-prev" class="dv-gallery-button">Previous</button>
+                <button type="button" id="dv-design-gallery-next" class="dv-gallery-button">Next</button></div>
+        </footer>
+    </dialog>
 </main>
 {% endblock %}
 
@@ -268,5 +286,5 @@
 <script>
     window.designVariantAvailableMakes = {{ (filter_options.makes or []) | tojson | safe }};
 </script>
-<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261204-design') }}"></script>
+<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261207-table-gallery') }}"></script>
 {% endblock %}

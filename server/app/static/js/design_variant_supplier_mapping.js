@@ -341,3 +341,151 @@ document.addEventListener('DOMContentLoaded', () => {
 
     loadViewData();
 });
+
+let designGalleryState = null;
+
+function designGalleryCard(design) {
+    const card = document.createElement('figure');
+    card.className = 'dv-gallery-card';
+    const media = document.createElement('div');
+    media.className = 'dv-gallery-media';
+    const placeholder = document.createElement('div');
+    placeholder.className = 'dv-gallery-placeholder';
+    const icon = document.createElement('span');
+    icon.className = 'material-symbols-outlined';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = 'image_not_supported';
+    const message = document.createElement('span');
+    message.textContent = 'No image available';
+    placeholder.append(icon, message);
+    media.append(placeholder);
+    if (design.image_url) {
+        try {
+            const url = new URL(design.image_url);
+            if (!['http:', 'https:'].includes(url.protocol)) throw new Error('Invalid image URL');
+            const image = document.createElement('img');
+            image.alt = `Design ${design.design_no || design.design_uid}`;
+            image.loading = 'lazy';
+            image.decoding = 'async';
+            placeholder.hidden = true;
+            image.onerror = () => {
+                image.hidden = true;
+                placeholder.hidden = false;
+                message.textContent = 'Unable to load image';
+            };
+            image.src = url.href;
+            media.append(image);
+        } catch (_) {
+            message.textContent = 'No image available';
+        }
+    }
+    const caption = document.createElement('figcaption');
+    const number = document.createElement('strong');
+    number.textContent = design.design_no || design.design_uid;
+    caption.append(number);
+    if (design.design_name) {
+        const name = document.createElement('span');
+        name.textContent = design.design_name;
+        caption.append(name);
+    }
+    card.append(media, caption);
+    return card;
+}
+
+async function loadDesignGalleryPage(page) {
+    const state = designGalleryState;
+    const modal = document.getElementById('dv-design-gallery');
+    if (!state || !modal.open) return;
+    state.controller?.abort();
+    const controller = new AbortController();
+    state.controller = controller;
+    state.requestedPage = page;
+    const body = document.getElementById('dv-design-gallery-body');
+    const grid = document.getElementById('dv-design-gallery-grid');
+    const status = document.getElementById('dv-design-gallery-status');
+    const retry = document.getElementById('dv-design-gallery-retry');
+    const prev = document.getElementById('dv-design-gallery-prev');
+    const next = document.getElementById('dv-design-gallery-next');
+    body.setAttribute('aria-busy', 'true');
+    grid.replaceChildren();
+    status.textContent = 'Loading design images…';
+    retry.hidden = true;
+    prev.disabled = next.disabled = true;
+    document.getElementById('dv-design-gallery-pagination').textContent = '';
+    const params = new URLSearchParams(state.params);
+    params.set('page', page);
+    try {
+        const response = await fetch(`/api/design-variant-supplier-mapping/design-images?${params}`, {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('access_token')}` },
+            signal: controller.signal
+        });
+        if (!response.ok) throw new Error('Design images unavailable');
+        const data = await response.json();
+        if (designGalleryState !== state || state.controller !== controller || !modal.open) return;
+        if (!Array.isArray(data.designs)) throw new Error('Invalid design images response');
+        grid.replaceChildren(...data.designs.map(designGalleryCard));
+        status.textContent = data.designs.length ? '' : 'No designs match this selection.';
+        state.page = data.page;
+        prev.disabled = !data.has_prev;
+        next.disabled = !data.has_next;
+        const start = data.designs.length ? (data.page - 1) * data.per_page + 1 : 0;
+        const end = data.designs.length ? start + data.designs.length - 1 : 0;
+        document.getElementById('dv-design-gallery-pagination').textContent =
+            `${start.toLocaleString()}–${end.toLocaleString()} of ${data.total.toLocaleString()} designs`;
+        body.scrollTop = 0;
+    } catch (error) {
+        if (error.name === 'AbortError' || designGalleryState !== state || state.controller !== controller) return;
+        status.textContent = 'Unable to load design images. Please try again.';
+        retry.hidden = false;
+    } finally {
+        if (designGalleryState === state && state.controller === controller) body.setAttribute('aria-busy', 'false');
+    }
+}
+
+function openDesignGallery(button) {
+    const modal = document.getElementById('dv-design-gallery');
+    const params = new URLSearchParams(window.location.search);
+    const level = button.dataset.scopeLevel || 'all';
+    params.set('scope_level', level);
+    const scope = [];
+    for (const name of ['party', 'collection', 'section']) {
+        params.delete(`scope_${name}`);
+        if (level === 'all') continue;
+        const value = button.dataset[`scope${name[0].toUpperCase()}${name.slice(1)}`] || 'Unknown';
+        params.set(`scope_${name}`, value);
+        scope.push(value);
+        if (name === level) break;
+    }
+    designGalleryState?.controller?.abort();
+    designGalleryState = { params, page: 1, requestedPage: 1, trigger: button };
+    document.getElementById('dv-design-gallery-scope').textContent = scope.length ? scope.join(' › ') : 'All designs matching the current filters';
+    modal.showModal();
+    loadDesignGalleryPage(1);
+}
+
+function setupDesignGallery() {
+    const modal = document.getElementById('dv-design-gallery');
+    if (!modal) return;
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-design-gallery]');
+        if (button && !button.disabled) openDesignGallery(button);
+    });
+    document.getElementById('dv-design-gallery-close').onclick = () => modal.close();
+    document.getElementById('dv-design-gallery-retry').onclick = () => loadDesignGalleryPage(designGalleryState.requestedPage);
+    document.getElementById('dv-design-gallery-prev').onclick = () => loadDesignGalleryPage(designGalleryState.page - 1);
+    document.getElementById('dv-design-gallery-next').onclick = () => loadDesignGalleryPage(designGalleryState.page + 1);
+    modal.addEventListener('click', event => {
+        if (event.target !== modal) return;
+        const rect = modal.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
+    });
+    modal.addEventListener('close', () => {
+        const state = designGalleryState;
+        state?.controller?.abort();
+        designGalleryState = null;
+        document.getElementById('dv-design-gallery-grid').replaceChildren();
+        if (state?.trigger.isConnected) state.trigger.focus();
+    });
+}
+
+document.addEventListener('DOMContentLoaded', setupDesignGallery);

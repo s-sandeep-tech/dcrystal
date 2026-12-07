@@ -9,6 +9,9 @@ from sqlalchemy import case, func, or_
 from app.dashboard import dashboard_bp
 from app.extensions import db
 from app.models import DesignVariantSupplierMappingSnapshot, Notification
+from app.utils.decorators import require_report_access
+from app.utils.design_images import lookup_design_image_urls
+from app.utils.sync_tasks import get_external_db_connection
 
 logger = logging.getLogger(__name__)
 
@@ -307,3 +310,47 @@ def settings_sync_design_variant_supplier_mapping():
 
     result = sync_design_variant_supplier_mapping_data(session.get('user_id'))
     return jsonify(result), 200 if result.get('status') == 'success' else 500
+
+
+@dashboard_bp.route('/api/design-variant-supplier-mapping/design-images')
+@require_report_access('/design-variant-supplier-mapping')
+def get_design_variant_supplier_mapping_images():
+    level = request.args.get('scope_level', 'all')
+    if level not in {'all', 'party', 'collection', 'section'}:
+        return jsonify(message='Invalid design selection.'), 400
+    page = max(1, request.args.get('page', 1, type=int))
+    per_page = 24
+    M = DesignVariantSupplierMappingSnapshot
+    try:
+        query = _apply_filters(db.session.query(M), _extract_filter_params())
+        for scope, column in [('party', M.party), ('collection', M.collection), ('section', M.section)]:
+            if level == 'all':
+                break
+            value = request.args.get(f'scope_{scope}')
+            if value is None:
+                return jsonify(message='Incomplete design selection.'), 400
+            query = _apply_unknown_aware_filter(query, column, value)
+            if scope == level:
+                break
+        # Match the report's distinct-design counts even when several mappings
+        # or variants share a UID. Never send all designs to the browser at once.
+        query = query.filter(M.design_uid.isnot(None), M.design_uid != '').with_entities(
+            M.design_uid.label('design_uid'),
+            func.min(M.design_no).label('design_no'),
+            func.min(M.design_name).label('design_name'),
+        ).group_by(M.design_uid).order_by(M.design_uid)
+        pagination = query.paginate(page=page, per_page=per_page, error_out=False)
+        uids = [row.design_uid for row in pagination.items]
+        images = lookup_design_image_urls(uids, get_external_db_connection)
+        response = jsonify(
+            designs=[dict(design_uid=row.design_uid, design_no=row.design_no,
+                          design_name=row.design_name, image_url=images.get(row.design_uid))
+                     for row in pagination.items],
+            page=page, per_page=per_page, total=pagination.total,
+            has_prev=pagination.has_prev, has_next=pagination.has_next,
+        )
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    except Exception:
+        logger.exception('Unable to load supplier mapping design images')
+        return jsonify(message='Unable to load design images. Please try again.'), 503
