@@ -14,6 +14,7 @@ from app.models.auth import User
 from app.models.core import Notification
 from app.models.rbac import Role, Menu, Permission, UserRole, RoleMenu, RolePermission
 from app.models import SalesStockCompositionAnalysisSnapshot as Snapshot
+from app.models.snapshots import BranchAuthoritySnapshot
 from app.dashboard import dashboard_bp
 from app.services.sales_stock_composition_analysis_for_purchase_plan import (
     HIERARCHY,
@@ -592,6 +593,97 @@ class TemplateRenderingTests(unittest.TestCase):
         self.assertIn('id="purchase-plan-filter-make-container"', content)
         self.assertIn('id="purchase-plan-filter-purity-container"', content)
         self.assertIn('id="purchase-plan-filter-options-data"', content)
+
+    def test_showroom_manager_branch_authority_filtering(self):
+        app = Flask(__name__)
+        app.config.update(
+            TESTING=True,
+            SQLALCHEMY_DATABASE_URI='sqlite:///:memory:',
+            SQLALCHEMY_TRACK_MODIFICATIONS=False,
+            SECRET_KEY='test-only-session-key-with-32-characters',
+            JWT_SECRET_KEY='test-only-jwt-key-with-32-characters',
+        )
+        db.init_app(app)
+        JWTManager(app)
+        app.register_blueprint(dashboard_bp)
+        app.jinja_loader = FileSystemLoader(Path(__file__).resolve().parents[1] / 'app/templates')
+
+        with app.app_context():
+            db.metadata.create_all(
+                db.engine,
+                tables=[m.__table__ for m in (
+                    User, Notification, Role, Menu, Permission, UserRole,
+                    RoleMenu, RolePermission, Snapshot, BranchAuthoritySnapshot,
+                )],
+            )
+            sm_role = Role(name='SHOWROOM_MANAGER')
+            admin_role = Role(name='ADMIN')
+            menu = Menu(title='Purchase Plan', url='/sales-stock-composition-analysis-for-purchase-plan')
+            sm_role.menus.append(menu)
+            admin_role.menus.append(menu)
+
+            sm_user = User(user_id='1001', username='sm_user', email='sm@example.com',
+                           password_hash='unused', is_active=True, roles=[sm_role])
+            empty_sm = User(user_id='1002', username='empty_sm', email='empty_sm@example.com',
+                            password_hash='unused', is_active=True, roles=[sm_role])
+            admin_sm = User(user_id='1003', username='admin_sm', email='admin_sm@example.com',
+                            password_hash='unused', is_active=True, roles=[sm_role, admin_role])
+            db.session.add_all([sm_user, empty_sm, admin_sm])
+            db.session.add(BranchAuthoritySnapshot(emp_code=1001, branch_id=10))
+            db.session.add_all([
+                Snapshot(id=1, branch_id=10, location_name='Branch 10', division='Gold',
+                         section='CHAIN', classification='PLAIN', date=date(2026, 9, 30),
+                         gross_weight=100, provision_weight=20, inshop_weight=10),
+                Snapshot(id=2, branch_id=20, location_name='Branch 20', division='Silver',
+                         section='BANGLE', classification='CASTING', date=date(2026, 9, 30),
+                         gross_weight=300, provision_weight=60, inshop_weight=30),
+            ])
+            db.session.commit()
+
+            client = app.test_client()
+            sm_headers = {'Authorization': 'Bearer ' + create_access_token(identity=str(sm_user.id))}
+            empty_headers = {'Authorization': 'Bearer ' + create_access_token(identity=str(empty_sm.id))}
+            admin_headers = {'Authorization': 'Bearer ' + create_access_token(identity=str(admin_sm.id))}
+
+            with patch('app.services.purchase_plan_cache.redis_client') as redis:
+                redis.get.return_value = None
+                redis.set.return_value = False
+
+                with client.session_transaction() as sess:
+                    sess['roles'] = ['SHOWROOM_MANAGER']
+                    sess['user_id'] = '1001'
+
+                opts = client.get('/api/sales-stock-composition-analysis-for-purchase-plan/options', headers=sm_headers).get_json()
+                self.assertEqual([loc['value'] for loc in opts['locations']], ['10'])
+                self.assertEqual(opts['sections'], ['CHAIN'])
+
+                contrib = client.get('/api/sales-stock-composition-analysis-for-purchase-plan/contributors', headers=sm_headers).get_json()
+                self.assertEqual([i['label'] for i in contrib['sales']['items']], ['CHAIN'])
+                self.assertEqual(contrib['sales']['items'][0]['weight'], 100.0)
+
+                # Passing unauthorized branch_id must fail closed to 0
+                bypass = client.get('/api/sales-stock-composition-analysis-for-purchase-plan/contributors?branch_id=20', headers=sm_headers).get_json()
+                self.assertEqual(bypass['sales']['items'], [])
+
+                # SHOWROOM_MANAGER with no BranchAuthoritySnapshot mapping fails closed
+                with client.session_transaction() as sess:
+                    sess['roles'] = ['SHOWROOM_MANAGER']
+                    sess['user_id'] = '1002'
+
+                empty_opts = client.get('/api/sales-stock-composition-analysis-for-purchase-plan/options', headers=empty_headers).get_json()
+                self.assertEqual(empty_opts['locations'], [])
+                empty_contrib = client.get('/api/sales-stock-composition-analysis-for-purchase-plan/contributors', headers=empty_headers).get_json()
+                self.assertEqual(empty_contrib['sales']['items'], [])
+
+                # ADMIN + SHOWROOM_MANAGER remains unrestricted
+                with client.session_transaction() as sess:
+                    sess['roles'] = ['SHOWROOM_MANAGER', 'ADMIN']
+                    sess['user_id'] = '1003'
+
+                admin_opts = client.get('/api/sales-stock-composition-analysis-for-purchase-plan/options', headers=admin_headers).get_json()
+                self.assertEqual(sorted(loc['value'] for loc in admin_opts['locations']), ['10', '20'])
+
+            db.session.remove()
 
 
 if __name__ == '__main__':

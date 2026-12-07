@@ -8,6 +8,7 @@ from sqlalchemy import func
 from app.dashboard import dashboard_bp
 from app.extensions import db
 from app.models.sales_stock_composition_analysis import SalesStockCompositionAnalysisSnapshot as Snapshot
+from app.models.snapshots import BranchAuthoritySnapshot
 from app.models.core import Notification
 from app.services.purchase_plan_cache import (
     cached_purchase_plan_data, cached_purchase_plan_value,
@@ -45,6 +46,26 @@ def get_selected_hierarchy_root():
     return root if root in HIERARCHY else HIERARCHY[0]
 
 
+def get_authorized_branch_ids():
+    """Return authorized branch IDs for SHOWROOM_MANAGER via BranchAuthoritySnapshot, or None if unrestricted."""
+    roles = [str(r).upper() for r in session.get('roles', [])]
+    is_admin = 'ADMIN' in roles
+    is_manager = any(r in roles for r in ['MANAGER_2', 'MANAGER-BIC', 'TSK_DIRECTOR'])
+    is_showroom_manager = 'SHOWROOM_MANAGER' in roles
+    user_id = session.get('user_id')
+
+    if not is_admin and not is_manager and is_showroom_manager:
+        if not user_id:
+            return []
+        try:
+            emp_code_int = int(user_id)
+            auth_records = BranchAuthoritySnapshot.query.filter_by(emp_code=emp_code_int).all()
+            return sorted({r.branch_id for r in auth_records if r.branch_id is not None})
+        except (ValueError, TypeError):
+            return []
+    return None
+
+
 @dashboard_bp.route('/api/sales-stock-composition-analysis-for-purchase-plan/contributors')
 @jwt_required()
 @require_report_access(ROUTE_URL)
@@ -57,11 +78,13 @@ def sales_stock_composition_analysis_for_purchase_plan_contributors():
             return jsonify(error='Invalid hierarchy path'), 400
         selections = {k: request.args.getlist(k) for k in FILTERS if request.args.getlist(k)}
         selected_date = get_selected_date()
+        authorized_branch_ids = get_authorized_branch_ids()
         data = cached_purchase_plan_value(
             'contributors', [selected_date.isoformat() if selected_date else None,
-                             normalized_selections(selections), path, root],
+                             normalized_selections(selections), path, root, authorized_branch_ids],
             lambda: fetch_purchase_plan_composition_data(
-                selected_date, selections, path, contributors=True, hierarchy_root=root))
+                selected_date, selections, path, contributors=True, hierarchy_root=root,
+                authorized_branch_ids=authorized_branch_ids))
         return jsonify(data)
     except (ValueError, TypeError):
         return jsonify(error='Invalid chart filters'), 400
@@ -82,7 +105,10 @@ def sales_stock_composition_analysis_for_purchase_plan_page():
         permissions = session.get('permissions', [])
 
         factor, fy_days, elapsed_days, fy_label = calculate_fy_factor(snapshot_date or date.today())
-        filter_options = cached_purchase_plan_value('options', [], get_purchase_plan_options)
+        authorized_branch_ids = get_authorized_branch_ids()
+        filter_options = cached_purchase_plan_value(
+            'options', [authorized_branch_ids],
+            lambda: get_purchase_plan_options(authorized_branch_ids=authorized_branch_ids))
 
         return render_template(
             'sales_stock_composition_analysis_for_purchase_plan.html',
@@ -133,11 +159,14 @@ def get_sales_stock_composition_analysis_for_purchase_plan_partial():
         sort_by, sort_order = get_selected_sort()
         hierarchy_root = get_selected_hierarchy_root()
         selected_date = get_selected_date()
+        authorized_branch_ids = get_authorized_branch_ids()
         data = cached_purchase_plan_data(
             selected_date, selections, path, sort_by, sort_order, hierarchy_root,
             lambda: fetch_purchase_plan_composition_data(
                 selected_date, selections, path=path, sort_by=sort_by,
-                sort_order=sort_order, hierarchy_root=hierarchy_root, cache_shared=True),
+                sort_order=sort_order, hierarchy_root=hierarchy_root, cache_shared=True,
+                authorized_branch_ids=authorized_branch_ids),
+            authorized_branch_ids=authorized_branch_ids,
         )
 
         return render_template(
@@ -188,12 +217,15 @@ def get_sales_stock_composition_analysis_for_purchase_plan_branch():
         sort_by, sort_order = get_selected_sort()
         selected_date = get_selected_date()
         hierarchy_root = get_selected_hierarchy_root()
+        authorized_branch_ids = get_authorized_branch_ids()
         data = cached_purchase_plan_value(
             'branch', [selected_date.isoformat() if selected_date else None,
-                       normalized_selections(selections), path, sort_by, sort_order, hierarchy_root],
+                       normalized_selections(selections), path, sort_by, sort_order, hierarchy_root,
+                       authorized_branch_ids],
             lambda: fetch_purchase_plan_composition_data(
                 selected_date, selections, path=path, sort_by=sort_by,
-                sort_order=sort_order, hierarchy_root=hierarchy_root, cache_shared=True))
+                sort_order=sort_order, hierarchy_root=hierarchy_root, cache_shared=True,
+                authorized_branch_ids=authorized_branch_ids))
 
         return render_template(
             'partials/_view_sales_stock_composition_analysis_for_purchase_plan_branch.html',
@@ -214,7 +246,10 @@ def get_sales_stock_composition_analysis_for_purchase_plan_branch():
 @measure_purchase_plan('options')
 def sales_stock_composition_analysis_for_purchase_plan_options():
     try:
-        return jsonify(cached_purchase_plan_value('options', [], get_purchase_plan_options))
+        authorized_branch_ids = get_authorized_branch_ids()
+        return jsonify(cached_purchase_plan_value(
+            'options', [authorized_branch_ids],
+            lambda: get_purchase_plan_options(authorized_branch_ids=authorized_branch_ids)))
     except Exception as e:
         logger.exception("Error fetching sales_stock_composition_analysis_for_purchase_plan options: %s", str(e))
         db.session.rollback()

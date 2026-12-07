@@ -114,52 +114,69 @@ def sort_purchase_plan_rows(rows: List[Dict[str, Any]], sort_by: str = 'label', 
     return sorted(with_val, key=lambda r: r[key], reverse=is_desc) + without_val
 
 
-def get_purchase_plan_options() -> Dict[str, Any]:
+def _apply_branch_scope(query, column, selected_vals, authorized_branch_ids):
+    """Restrict a query to selected and/or SHOWROOM_MANAGER-authorized branch IDs."""
+    selected_ids = [int(v) for v in (selected_vals or []) if str(v).isdigit()]
+    if authorized_branch_ids is not None:
+        allowed_set = set(authorized_branch_ids)
+        effective_ids = [b for b in selected_ids if b in allowed_set] if selected_vals else list(authorized_branch_ids)
+        if not effective_ids:
+            return query.filter(False)
+        return query.filter(column.in_(effective_ids))
+    if selected_ids:
+        return query.filter(column.in_(selected_ids))
+    return query
+
+
+def get_purchase_plan_options(authorized_branch_ids: Optional[List[int]] = None) -> Dict[str, Any]:
     """Fetch filter dropdown options directly from snapshot table."""
+    base_q = _apply_branch_scope(db.session.query(Snapshot), Snapshot.branch_id, None, authorized_branch_ids)
+
     locations = [
         {'value': str(r[0]), 'label': r[1] or str(r[0])}
-        for r in db.session.query(Snapshot.branch_id, func.max(Snapshot.location_name))
+        for r in base_q.with_entities(Snapshot.branch_id, func.max(Snapshot.location_name))
         .filter(Snapshot.branch_id.isnot(None))
         .group_by(Snapshot.branch_id)
         .order_by(func.max(Snapshot.location_name))
     ]
 
     divisions = [
-        r[0] for r in db.session.query(dimension_expr('division'))
+        r[0] for r in base_q.with_entities(dimension_expr('division'))
         .distinct().order_by(dimension_expr('division')) if r[0] and r[0] != '(Unspecified)'
     ]
 
     sections = [
-        r[0] for r in db.session.query(dimension_expr('section'))
+        r[0] for r in base_q.with_entities(dimension_expr('section'))
         .distinct().order_by(dimension_expr('section')) if r[0] and r[0] != '(Unspecified)'
     ]
 
     classifications = [
-        r[0] for r in db.session.query(dimension_expr('classification'))
+        r[0] for r in base_q.with_entities(dimension_expr('classification'))
         .distinct().order_by(dimension_expr('classification')) if r[0] and r[0] != '(Unspecified)'
     ]
 
     makes = [
-        r[0] for r in db.session.query(dimension_expr('make'))
+        r[0] for r in base_q.with_entities(dimension_expr('make'))
         .distinct().order_by(dimension_expr('make')) if r[0] and r[0] != '(Unspecified)'
     ]
 
     purities = [
-        r[0] for r in db.session.query(dimension_expr('purity'))
+        r[0] for r in base_q.with_entities(dimension_expr('purity'))
         .distinct().order_by(dimension_expr('purity')) if r[0] and r[0] != '(Unspecified)'
     ]
 
     dates = [
-        r[0].isoformat() for r in db.session.query(Snapshot.date)
+        r[0].isoformat() for r in base_q.with_entities(Snapshot.date)
         .filter(Snapshot.date.isnot(None)).distinct().order_by(Snapshot.date.desc())
     ]
 
     return {
         'dates': dates,
         'locations': locations,
-        **{('branch_types' if name == 'branch_type' else 'branch_statuses'): [r[0] for r in db.session.query(dimension_expr(name))
-                       .distinct().order_by(dimension_expr(name))]
-           for name in ('branch_type', 'branch_status')},
+        **{('branch_types' if name == 'branch_type' else 'branch_statuses'): [
+            r[0] for r in base_q.with_entities(dimension_expr(name))
+            .distinct().order_by(dimension_expr(name))
+        ] for name in ('branch_type', 'branch_status')},
         'divisions': divisions,
         'sections': sections,
         'classifications': classifications,
@@ -177,6 +194,7 @@ def fetch_purchase_plan_composition_data(
     sort_order: str = 'asc',
     hierarchy_root: str = 'section',
     cache_shared: bool = False,
+    authorized_branch_ids: Optional[List[int]] = None,
 ) -> Dict[str, Any]:
     """Calculate Sales & Stock Composition Analysis specifically for Purchase Plan.
 
@@ -199,14 +217,13 @@ def fetch_purchase_plan_composition_data(
     if selected_date:
         sales_q = sales_q.filter(Snapshot.date <= selected_date)
 
+    sales_q = _apply_branch_scope(sales_q, Snapshot.branch_id, selections.get('branch_id'), authorized_branch_ids)
     for name in FILTERS:
+        if name == 'branch_id':
+            continue
         vals = selections.get(name)
         if vals:
-            if name == 'branch_id':
-                b_ids = [int(v) for v in vals if str(v).isdigit()]
-                if b_ids:
-                    sales_q = sales_q.filter(Snapshot.branch_id.in_(b_ids))
-            elif name == 'division':
+            if name == 'division':
                 upper_vals = [v.upper() for v in vals]
                 sales_q = sales_q.filter(func.upper(dimension_expr('division')).in_(upper_vals))
             else:
@@ -241,14 +258,13 @@ def fetch_purchase_plan_composition_data(
         stock_c_q = db.session.query(Snapshot)
         if selected_date:
             stock_c_q = stock_c_q.filter(or_(Snapshot.date <= selected_date, Snapshot.date.is_(None)))
+        stock_c_q = _apply_branch_scope(stock_c_q, Snapshot.branch_id, selections.get('branch_id'), authorized_branch_ids)
         for name in FILTERS:
+            if name == 'branch_id':
+                continue
             vals = selections.get(name)
             if vals:
-                if name == 'branch_id':
-                    b_ids = [int(v) for v in vals if str(v).isdigit()]
-                    if b_ids:
-                        stock_c_q = stock_c_q.filter(Snapshot.branch_id.in_(b_ids))
-                elif name == 'division':
+                if name == 'division':
                     upper_vals = [v.upper() for v in vals]
                     stock_c_q = stock_c_q.filter(func.upper(dimension_expr('division')).in_(upper_vals))
                 else:
@@ -309,9 +325,8 @@ def fetch_purchase_plan_composition_data(
         if selected_date:
             location_dates_q = location_dates_q.filter(Snapshot.date <= selected_date)
 
-        branch_ids = [int(v) for v in selections.get('branch_id', []) if str(v).isdigit()]
-        if branch_ids:
-            location_dates_q = location_dates_q.filter(Snapshot.branch_id.in_(branch_ids))
+        location_dates_q = _apply_branch_scope(
+            location_dates_q, Snapshot.branch_id, selections.get('branch_id'), authorized_branch_ids)
 
         for name in ('branch_type', 'branch_status'):
             if selections.get(name):
@@ -358,7 +373,7 @@ def fetch_purchase_plan_composition_data(
                           if k in ('branch_id', 'branch_type', 'branch_status')}
         factor_data = cached_purchase_plan_value(
             'factors', [selected_date.isoformat() if selected_date else None,
-                        normalized_selections(factor_filters)], build_location_factors)
+                        normalized_selections(factor_filters), authorized_branch_ids], build_location_factors)
     else:
         factor_data = build_location_factors()
     location_factors = factor_data['location_factors']
@@ -413,14 +428,13 @@ def fetch_purchase_plan_composition_data(
     if selected_date:
         stock_q = stock_q.filter(or_(stock_subq.c.date <= selected_date, stock_subq.c.date.is_(None)))
 
+    stock_q = _apply_branch_scope(stock_q, stock_subq.c.branch_id, selections.get('branch_id'), authorized_branch_ids)
     for name in FILTERS:
+        if name == 'branch_id':
+            continue
         vals = selections.get(name)
         if vals:
-            if name == 'branch_id':
-                b_ids = [int(v) for v in vals if str(v).isdigit()]
-                if b_ids:
-                    stock_q = stock_q.filter(stock_subq.c.branch_id.in_(b_ids))
-            elif name == 'division':
+            if name == 'division':
                 upper_vals = [v.upper() for v in vals]
                 stock_q = stock_q.filter(func.upper(cast(getattr(stock_subq.c, 'division'), String)).in_(upper_vals))
             else:
@@ -445,7 +459,7 @@ def fetch_purchase_plan_composition_data(
     if cache_shared:
         totals = cached_purchase_plan_value(
             'totals', [selected_date.isoformat() if selected_date else None,
-                       normalized_selections(selections)], build_overall_totals)
+                       normalized_selections(selections), authorized_branch_ids], build_overall_totals)
     else:
         totals = build_overall_totals()
     total_sales_agg = totals['sales']

@@ -127,7 +127,10 @@ def cached_purchase_plan_value(namespace, params, build):
                 logger.debug('Purchase Plan cache lock release failed', exc_info=True)
 
 
-def cached_purchase_plan_data(date, selections, path, sort_by, sort_order, hierarchy_root, build):
+def cached_purchase_plan_data(date, selections, path, sort_by, sort_order, hierarchy_root, build,
+                              authorized_branch_ids=None):
     params = [date.isoformat() if date else None, normalized_selections(selections),
               path, sort_by, sort_order, hierarchy_root]
+    if authorized_branch_ids is not None:
+        params.append(authorized_branch_ids)
     return cached_purchase_plan_value('main', params, build)
