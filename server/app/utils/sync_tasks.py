@@ -1,5 +1,6 @@
 import psycopg2
 from .composition_source import composition_source_rows, CompositionSourceError
+from .design_variant_supplier_source import fetch_mapping_batches
 from .cache_utils import clear_report_cache
 from psycopg2 import sql
 from psycopg2.extras import RealDictCursor
@@ -6216,144 +6217,86 @@ def sync_design_variant_supplier_mapping_data_task(
         s = str(val).strip()
         return s if s != '' else None
 
-    max_attempts = 10
-    for attempt in range(1, max_attempts + 1):
-        conn = None
-        source_buffer = None
-        try:
-            emit('processing', f'Starting Design Variant Supplier Mapping Sync (Attempt {attempt}/{max_attempts})...', 5)
+    source_buffer = None
+    try:
+        emit('processing', 'Starting resumable Design Variant Supplier Mapping sync...', 5)
+        started_at = time.monotonic()
+        today = date.today()
+        now = datetime.utcnow()
+        loaded = 0
+        source_buffer = tempfile.TemporaryFile(mode='w+b')
+        emit('processing', 'Fetching mapping batches in separate source transactions...', 20)
+        fetched = fetch_mapping_batches(get_external_db_connection, source_buffer, emit)
+        logger.info(
+            'Design Variant Supplier Mapping: fetched %s rows in %.2f seconds; source connection closed.',
+            fetched, time.monotonic() - started_at,
+        )
+        source_buffer.seek(0)
 
-            conn = get_external_db_connection()
-            conn.set_session(readonly=True, autocommit=False)
-            with conn.cursor() as settings_cursor:
-                settings_cursor.execute("SET LOCAL statement_timeout = '3min'")
+        DesignVariantSupplierMappingSnapshot.__table__.create(db.engine, checkfirst=True)
+        if db.engine.dialect.name == 'postgresql':
+            db.session.execute(text("SET LOCAL lock_timeout = '15s'"))
+            db.session.execute(text("SET LOCAL statement_timeout = '3min'"))
+            db.session.execute(text(
+                'LOCK TABLE design_variant_supplier_mapping_snapshots IN SHARE ROW EXCLUSIVE MODE'
+            ))
 
-            emit('processing', 'Fetching data from Azure PostgreSQL...', 20)
-            started_at = time.monotonic()
-            today = date.today()
-            now = datetime.utcnow()
-            loaded = 0
-            batch_size = 10000
-
-            query = """
-                SELECT
-                    make,
-                    collection,
-                    classification,
-                    division,
-                    "group",
-                    section,
-                    purity,
-                    party,
-                    status,
-                    make_owner,
-                    classification_owner,
-                    collection_owner,
-                    average_delivery_days,
-                    design_uid,
-                    design_no,
-                    design_name
-                FROM ext_view.vw_design_variant_supplier_mapping
-            """
-
-            # Drain the source without waiting for local inserts. A disk-backed
-            # buffer bounds memory and keeps the source transaction short.
-            source_buffer = tempfile.TemporaryFile(mode='w+b')
-            fetched = 0
-            next_progress_log = time.monotonic() + 30
-            with conn.cursor(name='design_variant_supplier_mapping_sync', cursor_factory=RealDictCursor) as cursor:
-                cursor.execute(query)
-                while True:
-                    source_rows = cursor.fetchmany(batch_size)
-                    if not source_rows:
-                        break
-                    pickle.dump(source_rows, source_buffer, protocol=pickle.HIGHEST_PROTOCOL)
-                    fetched += len(source_rows)
-                    elapsed_at = time.monotonic()
-                    if elapsed_at >= next_progress_log:
-                        logger.info('Design Variant Supplier Mapping: fetched %s rows.', fetched)
-                        emit('processing', f'Fetched {fetched:,} mapping records...', 35)
-                        next_progress_log = elapsed_at + 30
-            conn.close()
-            conn = None
-            logger.info(
-                'Design Variant Supplier Mapping: fetched %s rows in %.2f seconds; source connection closed.',
-                fetched, time.monotonic() - started_at,
+        # Replace the snapshot in one transaction, only after a complete fetch.
+        db.session.query(DesignVariantSupplierMappingSnapshot).delete(synchronize_session=False)
+        emit('processing', f'Loading {fetched:,} Design Variant Supplier Mapping records...', 50)
+        next_progress_log = time.monotonic() + 30
+        while loaded < fetched:
+            source_rows = pickle.load(source_buffer)
+            records = [
+                {
+                    'make': clean_str(row.get('make')),
+                    'collection': clean_str(row.get('collection')),
+                    'classification': clean_str(row.get('classification')),
+                    'division': clean_str(row.get('division')),
+                    'group_name': clean_str(row.get('group')),
+                    'section': clean_str(row.get('section')),
+                    'purity': clean_str(row.get('purity')),
+                    'party': clean_str(row.get('party')),
+                    'status': to_int_or_none(row.get('status')),
+                    'make_owner': clean_str(row.get('make_owner')),
+                    'classification_owner': clean_str(row.get('classification_owner')),
+                    'collection_owner': clean_str(row.get('collection_owner')),
+                    'average_delivery_days': to_int_or_none(row.get('average_delivery_days')),
+                    'design_uid': clean_str(row.get('design_uid')),
+                    'design_no': clean_str(row.get('design_no')),
+                    'design_name': clean_str(row.get('design_name')),
+                    'snapshot_date': today,
+                    'updated_at': now,
+                }
+                for row in source_rows
+            ]
+            # Include NULLs to keep a consistent INSERT shape across rows.
+            db.session.bulk_insert_mappings(
+                DesignVariantSupplierMappingSnapshot, records, render_nulls=True,
             )
-            source_buffer.seek(0)
+            loaded += len(records)
+            elapsed_at = time.monotonic()
+            if elapsed_at >= next_progress_log:
+                logger.info('Design Variant Supplier Mapping: loaded %s/%s rows, awaiting commit.', loaded, fetched)
+                emit('processing', f'Loaded {loaded:,}/{fetched:,} mapping records...', 50 + int(45 * loaded / fetched))
+                next_progress_log = elapsed_at + 30
 
-            DesignVariantSupplierMappingSnapshot.__table__.create(db.engine, checkfirst=True)
-            if db.engine.dialect.name == 'postgresql':
-                db.session.execute(text("SET LOCAL lock_timeout = '15s'"))
-                db.session.execute(text("SET LOCAL statement_timeout = '3min'"))
-                db.session.execute(text(
-                    'LOCK TABLE design_variant_supplier_mapping_snapshots IN SHARE ROW EXCLUSIVE MODE'
-                ))
-
-            # Replace the snapshot in one transaction, only after a complete fetch.
-            db.session.query(DesignVariantSupplierMappingSnapshot).delete(synchronize_session=False)
-            emit('processing', f'Loading {fetched:,} Design Variant Supplier Mapping records...', 50)
-            next_progress_log = time.monotonic() + 30
-            while loaded < fetched:
-                source_rows = pickle.load(source_buffer)
-                records = [
-                    {
-                        'make': clean_str(row.get('make')),
-                        'collection': clean_str(row.get('collection')),
-                        'classification': clean_str(row.get('classification')),
-                        'division': clean_str(row.get('division')),
-                        'group_name': clean_str(row.get('group')),
-                        'section': clean_str(row.get('section')),
-                        'purity': clean_str(row.get('purity')),
-                        'party': clean_str(row.get('party')),
-                        'status': to_int_or_none(row.get('status')),
-                        'make_owner': clean_str(row.get('make_owner')),
-                        'classification_owner': clean_str(row.get('classification_owner')),
-                        'collection_owner': clean_str(row.get('collection_owner')),
-                        'average_delivery_days': to_int_or_none(row.get('average_delivery_days')),
-                        'design_uid': clean_str(row.get('design_uid')),
-                        'design_no': clean_str(row.get('design_no')),
-                        'design_name': clean_str(row.get('design_name')),
-                        'snapshot_date': today,
-                        'updated_at': now,
-                    }
-                    for row in source_rows
-                ]
-                # Include NULLs to keep a consistent INSERT shape across rows.
-                db.session.bulk_insert_mappings(
-                    DesignVariantSupplierMappingSnapshot, records, render_nulls=True,
-                )
-                loaded += len(records)
-                elapsed_at = time.monotonic()
-                if elapsed_at >= next_progress_log:
-                    logger.info('Design Variant Supplier Mapping: loaded %s/%s rows, awaiting commit.', loaded, fetched)
-                    emit('processing', f'Loaded {loaded:,}/{fetched:,} mapping records...', 50 + int(45 * loaded / fetched))
-                    next_progress_log = elapsed_at + 30
-
-            db.session.commit()
-            clear_report_cache()
-            logger.info(
-                'Synced %s Design Variant Supplier Mapping rows in %.2f seconds.',
-                loaded,
-                time.monotonic() - started_at,
-            )
-            emit('success', f'Sync completed! {loaded:,} records updated.', 100)
-            return {'status': 'success', 'count': loaded}
-        except Exception as exc:
-            db.session.rollback()
-            logger.exception('Design Variant Supplier Mapping sync failed (attempt %s/%s)', attempt, max_attempts)
-            if attempt == max_attempts:
-                message = f'Sync failed after {max_attempts} attempts: {exc}'
-                emit('error', message, 0)
-                return {'status': 'error', 'message': message}
-            emit('processing', f'Attempt {attempt}/{max_attempts} failed. Retrying in 5s...', 0)
-        finally:
-            if source_buffer is not None:
-                source_buffer.close()
-            if conn:
-                try:
-                    conn.close()
-                except Exception:
-                    logger.warning('Failed to close design variant supplier mapping source connection', exc_info=True)
-        time.sleep(5)
+        db.session.commit()
+        clear_report_cache()
+        logger.info(
+            'Synced %s Design Variant Supplier Mapping rows in %.2f seconds.',
+            loaded,
+            time.monotonic() - started_at,
+        )
+        emit('success', f'Sync completed! {loaded:,} records updated.', 100)
+        return {'status': 'success', 'count': loaded}
+    except Exception as exc:
+        db.session.rollback()
+        logger.exception('Design Variant Supplier Mapping sync failed')
+        message = f'Sync failed: {exc}'
+        emit('error', message, 0)
+        return {'status': 'error', 'message': message}
+    finally:
+        if source_buffer is not None:
+            source_buffer.close()
 
