@@ -1,33 +1,36 @@
 {% if not is_child_rows %}
 <table class="enterprise-grid w-full text-[10px] border-collapse bg-white dark:bg-gray-900 sticky-header">
+    <colgroup><col style="width:36px"><col style="width:32%"><col><col><col><col><col></colgroup>
     <thead>
         <tr class="bg-gray-50 dark:bg-gray-800/50 text-gray-500 uppercase font-bold text-[8px] tracking-wider">
             <th class="col-expander text-center px-0 w-8"></th>
             <th class="text-left px-2">Party / Collection / Section</th>
-            <th class="text-right px-2 bg-gray-100/30">Total Design Count</th>
-            <th class="text-right px-2 bg-emerald-50/20">Accepted Designs Count</th>
-            <th class="text-right px-2 bg-amber-50/20">Pending to Accept Design Count</th>
-            <th class="text-right px-2 bg-red-50/20">Rejected Design Count</th>
-            <th class="text-right px-2 bg-blue-50/20">Average Delivery Days</th>
+            <th class="text-right px-2 bg-gray-100/30">Total designs</th>
+            <th class="text-right px-2 bg-emerald-50/20">Accepted</th>
+            <th class="text-right px-2 bg-amber-50/20">Pending acceptance</th>
+            <th class="text-right px-2 bg-red-50/20">Rejected</th>
+            <th class="text-right px-2 bg-blue-50/20">Avg. days</th>
         </tr>
     </thead>
     <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
         {% endif %}
 
         {% for r in rows %}
-        <tr class="parent-row hover:bg-blue-50/30 group animate-fade-in" data-level="{{ r.level }}">
+        <tr class="parent-row group animate-fade-in" data-level="{{ r.level }}">
             <td class="text-center px-0">
                 {% if r.level != 'section' %}
                 <button
-                    onclick="toggleRow(this, '{{ r.level }}', '{{ (r.level == 'party' and r.party or r.collection)|e }}', '{{ (r.level == 'collection' and r.party or '')|e }}')"
+                    type="button" aria-expanded="false" aria-label="Expand {{ r.level }} {{ r.party if r.level == 'party' else r.collection }}"
+                    data-value="{{ r.party if r.level == 'party' else r.collection }}" data-grandparent="{{ r.party if r.level == 'collection' else '' }}"
+                    onclick="toggleRow(this, this.closest('tr').dataset.level, this.dataset.value, this.dataset.grandparent || null)"
                     class="flex items-center justify-center w-full h-full text-gray-400 group-hover:text-primary transition-colors focus:outline-none">
-                    <span class="material-symbols-outlined text-[14px]">add_circle</span>
+                    <span class="material-symbols-outlined text-[17px]">add_circle</span>
                 </button>
                 {% else %}
                 <span class="material-symbols-outlined text-[8px] text-gray-200">fiber_manual_record</span>
                 {% endif %}
             </td>
-            <td class="px-2 font-bold">
+            <td class="px-2 font-bold" title="{{ r.party if r.level == 'party' else (r.collection if r.level == 'collection' else r.section) }}">
                 <div class="flex items-center gap-1"
                     style="padding-left: {{ '0px' if r.level == 'party' else ('12px' if r.level == 'collection' else '24px') }}">
                     <span class="material-symbols-outlined text-[12px] text-gray-300">
@@ -62,7 +65,7 @@
 
         {% if not rows and not is_child_rows %}
         <tr>
-            <td colspan="7" class="p-8 text-center text-gray-400 italic">No data found for the selected filters.</td>
+            <td colspan="7" class="p-8 text-center text-gray-400 italic">No designs match your filters. Try changing or resetting the filters.</td>
         </tr>
         {% endif %}
 

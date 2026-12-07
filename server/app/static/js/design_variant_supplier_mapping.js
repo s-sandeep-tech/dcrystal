@@ -1,5 +1,17 @@
 let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let makeMultiSelect;
+let viewController;
+
+function toggleDesignVariantFilters() {
+    const sidebar = document.getElementById('design-variant-filter-sidebar');
+    const button = document.getElementById('design-variant-filter-toggle');
+    if (!sidebar || !button) return;
+    const hide = sidebar.style.display !== 'none';
+    sidebar.style.display = hide ? 'none' : '';
+    button.setAttribute('aria-expanded', String(!hide));
+    button.title = button.ariaLabel = hide ? 'Show filters' : 'Hide filters';
+    button.firstElementChild.textContent = hide ? 'filter_alt_off' : 'filter_alt';
+}
 
 function adjustZoom(delta, reset = false) {
     const tableArea = document.getElementById('table-area');
@@ -26,9 +38,21 @@ async function loadViewData() {
 
     const urlParams = new URLSearchParams(window.location.search);
     const searchParams = urlParams.toString();
+    viewController?.abort();
+    const controller = new AbortController();
+    viewController = controller;
+    activeView.setAttribute('aria-busy', 'true');
+    const feedback = document.getElementById('design-variant-feedback');
+    const message = document.getElementById('design-variant-message');
+    const retry = document.getElementById('design-variant-retry');
+    feedback.classList.remove('hidden');
+    retry.classList.add('hidden');
+    message.textContent = 'Updating report…';
+    document.getElementById('btn-prev').disabled = document.getElementById('btn-next').disabled = true;
 
     try {
         const response = await fetch(`/partial/design-variant-supplier-mapping?${searchParams}`, {
+            signal: controller.signal,
             headers: {
                 'Authorization': `Bearer ${localStorage.getItem('access_token')}`
             }
@@ -38,7 +62,11 @@ async function loadViewData() {
             throw new Error(`Failed to fetch view: ${errorText}`);
         }
         const html = await response.text();
+        if (controller !== viewController) return;
+        // Preserve the visible report if the server cannot render a replacement.
+        if (!html.includes('pagination-meta')) throw new Error('Invalid report response');
         activeView.innerHTML = html;
+        feedback.classList.add('hidden');
 
         const metaDiv = activeView.querySelector('.pagination-meta');
         if (metaDiv) {
@@ -56,8 +84,16 @@ async function loadViewData() {
             }
         }
     } catch (error) {
+        if (error.name === 'AbortError' || controller !== viewController) return;
         console.error('Error loading view:', error);
-        activeView.innerHTML = `<div class="p-8 text-center text-red-500">Error loading data.</div>`;
+        message.textContent = 'Unable to update the report. The previous results are still shown.';
+        retry.classList.remove('hidden');
+    } finally {
+        if (controller === viewController) {
+            activeView.setAttribute('aria-busy', 'false');
+            const meta = activeView.querySelector('.pagination-meta');
+            if (meta) updatePaginationControls(meta.dataset);
+        }
     }
 }
 
@@ -87,6 +123,8 @@ function updateHeaderStats(stats) {
     for (const [id, perc] of Object.entries(barMappings)) {
         const el = document.getElementById(id);
         if (el) el.style.width = (perc || 0) + '%';
+        const percent = document.getElementById(id.replace('-bar', '-percent'));
+        if (percent) percent.textContent = `${perc || 0}%`;
     }
 }
 
@@ -116,15 +154,19 @@ async function toggleRow(btn, level, value, grandparentValue = null) {
             toRemove.remove();
         }
         icon.textContent = 'add_circle';
-        tr.classList.remove('bg-blue-50/50');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.setAttribute('aria-label', `Expand ${level} ${value}`);
+        tr.classList.remove('dv-expanded');
     } else {
         icon.textContent = 'hourglass_empty';
+        btn.disabled = true;
 
         try {
             const urlParams = new URLSearchParams(window.location.search);
             const params = new URLSearchParams(urlParams);
             params.set('parent_level', level);
             params.set('parent_value', value);
+            params.set('page', 1);
             if (grandparentValue) params.set('grandparent_value', grandparentValue);
 
             const response = await fetch(`/partial/design-variant-supplier-mapping?${params.toString()}`, {
@@ -149,10 +191,14 @@ async function toggleRow(btn, level, value, grandparentValue = null) {
             });
 
             icon.textContent = 'remove_circle';
-            tr.classList.add('bg-blue-50/50');
+            btn.setAttribute('aria-expanded', 'true');
+            btn.setAttribute('aria-label', `Collapse ${level} ${value}`);
+            tr.classList.add('dv-expanded');
         } catch (e) {
             console.error(e);
             icon.textContent = 'error';
+        } finally {
+            btn.disabled = false;
         }
     }
 }
@@ -264,6 +310,7 @@ function changePerPage(perPage) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    if (window.matchMedia('(max-width: 800px)').matches) toggleDesignVariantFilters();
     const tableArea = document.getElementById('table-area');
     if (tableArea) tableArea.style.zoom = currentZoom;
 

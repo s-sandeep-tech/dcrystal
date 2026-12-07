@@ -4,20 +4,26 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/order_status.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/design_variant_supplier_mapping.css', v='20261204-design') }}">
 {% endblock %}
 
 {% block content %}
 <main id="design-variant-supplier-mapping-main"
-    class="flex-1 overflow-hidden flex flex-col bg-[#f8fafc] dark:bg-background-dark">
+    class="flex-1 min-w-0 overflow-hidden flex flex-col bg-[#f8fafc] dark:bg-background-dark">
     <!-- Header -->
     <div
-        class="w-full bg-white dark:bg-background-dark border-b border-gray-200 dark:border-gray-800 px-4 py-2 shrink-0 flex items-center justify-between">
+        class="w-full bg-white dark:bg-background-dark border-b border-gray-200 dark:border-gray-800 px-4 py-2 shrink-0 flex items-center justify-between dv-header">
         <div class="flex items-center gap-4">
             <h2 class="text-sm font-bold tracking-tight">Design Variant Supplier Mapping <span
                     class="ml-2 text-[10px] font-normal px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 rounded uppercase tracking-widest text-gray-500">v1.0</span>
             </h2>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 dv-actions">
+            <button id="design-variant-filter-toggle" type="button" onclick="toggleDesignVariantFilters()"
+                class="inline-flex items-center justify-center w-7 h-7 rounded border border-gray-200 dark:border-gray-700 text-primary hover:bg-blue-50 dark:hover:bg-gray-800 transition-colors"
+                aria-controls="design-variant-filter-sidebar" aria-expanded="true" aria-label="Hide filters" title="Hide filters">
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">filter_alt</span>
+            </button>
             <div class="flex bg-gray-100 dark:bg-gray-800 rounded p-0.5 items-center mr-2">
                 <button onclick="adjustZoom(-0.1)"
                     class="p-1 px-2 text-[10px] font-bold text-gray-500 hover:text-primary transition-colors"
@@ -34,77 +40,42 @@
                 <span class="material-symbols-outlined text-gray-400 text-[14px]">search</span>
                 <input id="hierarchy-search" value="{{ request.args.get('search', '') }}"
                     class="bg-transparent border-none focus:ring-0 text-[11px] w-48 placeholder:text-gray-400 text-gray-700 dark:text-white p-0"
-                    placeholder="Search hierarchy..." type="text" oninput="onSearchInput(this.value)" />
+                    aria-label="Search party, collection or section" placeholder="Search party, collection…" type="text" oninput="onSearchInput(this.value)" />
             </div>
         </div>
     </div>
 
-    <!-- Stats Grid -->
-    <div
-        class="grid grid-cols-5 gap-1 p-2 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 shrink-0 shadow-sm z-10">
-        <div class="p-2 border-r border-gray-100 dark:border-gray-800 text-center">
-            <p class="text-[9px] text-gray-500 font-bold uppercase">Total Design Count</p>
-            <div class="flex flex-col">
-                <p id="stat-total-designs" class="text-sm font-bold text-primary">{{ stats.total_designs if stats else
-                    '0' }}</p>
-            </div>
-            <div class="mt-1.5 h-1 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
-                <div class="h-full bg-primary" style="width: 100%"></div>
-            </div>
+    <!-- Summary cards follow the report status colors used throughout the app. -->
+    <div class="dv-stats">
+        {% set cards = [
+            ('total-designs', 'Total designs', 'total_designs', 'primary', 'diamond', none),
+            ('accepted-designs', 'Accepted', 'accepted_designs', 'accepted', 'task_alt', 'accepted_perc'),
+            ('pending-designs', 'Pending acceptance', 'pending_designs', 'pending', 'pending_actions', 'pending_perc'),
+            ('rejected-designs', 'Rejected', 'rejected_designs', 'rejected', 'cancel', 'rejected_perc'),
+            ('avg-delivery-days', 'Avg. delivery days', 'avg_delivery_days', 'delivery', 'local_shipping', none)
+        ] %}
+        {% for id, label, key, tone, icon, percentage in cards %}
+        <div class="dv-stat dv-{{ tone }}">
+            <div class="dv-stat-heading"><span>{{ label }}</span><span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span></div>
+            <p id="stat-{{ id }}" class="dv-stat-value">{{ stats[key] if stats else '0' }}</p>
+            {% if percentage %}
+            <div class="dv-stat-caption"><span id="stat-{{ tone }}-percent">{{ stats[percentage] if stats else 0 }}%</span> of total designs</div>
+            <div class="dv-progress"><div id="stat-{{ tone }}-bar" style="width: {{ stats[percentage] if stats else 0 }}%"></div></div>
+            {% elif tone == 'delivery' %}<div class="dv-stat-caption">Average delivery time</div>
+            {% else %}<div class="dv-stat-caption">Across selected filters</div>{% endif %}
         </div>
-        <div class="p-2 border-r border-gray-100 dark:border-gray-800 text-center">
-            <p class="text-[9px] text-gray-500 font-bold uppercase">Accepted Designs Count</p>
-            <div class="flex flex-col">
-                <p id="stat-accepted-designs" class="text-sm font-bold text-emerald-600">{{ stats.accepted_designs if
-                    stats else '0' }}</p>
-            </div>
-            <div class="mt-1.5 h-1 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
-                <div id="stat-accepted-bar" class="h-full bg-emerald-500 transition-all duration-500"
-                    style="width: {{ stats.accepted_perc if stats else 0 }}%"></div>
-            </div>
-        </div>
-        <div class="p-2 border-r border-gray-100 dark:border-gray-800 text-center">
-            <p class="text-[9px] text-gray-500 font-bold uppercase">Pending to Accept Design Count</p>
-            <div class="flex flex-col">
-                <p id="stat-pending-designs" class="text-sm font-bold text-amber-600">{{ stats.pending_designs if stats
-                    else '0' }}</p>
-            </div>
-            <div class="mt-1.5 h-1 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
-                <div id="stat-pending-bar" class="h-full bg-amber-500 transition-all duration-500"
-                    style="width: {{ stats.pending_perc if stats else 0 }}%"></div>
-            </div>
-        </div>
-        <div class="p-2 border-r border-gray-100 dark:border-gray-800 text-center">
-            <p class="text-[9px] text-gray-500 font-bold uppercase">Rejected Design Count</p>
-            <div class="flex flex-col">
-                <p id="stat-rejected-designs" class="text-sm font-bold text-red-600">{{ stats.rejected_designs if stats
-                    else '0' }}</p>
-            </div>
-            <div class="mt-1.5 h-1 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
-                <div id="stat-rejected-bar" class="h-full bg-red-500 transition-all duration-500"
-                    style="width: {{ stats.rejected_perc if stats else 0 }}%"></div>
-            </div>
-        </div>
-        <div class="p-2 text-center">
-            <p class="text-[9px] text-gray-500 font-bold uppercase">Average Delivery Days</p>
-            <div class="flex flex-col">
-                <p id="stat-avg-delivery-days" class="text-sm font-bold text-blue-600">{{ stats.avg_delivery_days if
-                    stats else '0.0' }}</p>
-            </div>
-            <div class="mt-1.5 h-1 w-full bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
-                <div class="h-full bg-blue-500" style="width: 100%"></div>
-            </div>
-        </div>
+        {% endfor %}
     </div>
 
     <!-- Pagination Strip -->
     <div
-        class="px-3 py-1.5 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between shrink-0">
+        class="dv-table-toolbar px-3 py-1.5 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-4 text-[10px] text-gray-500">
-            <span class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Hierarchy:</span>
+            <span class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">View:</span>
             <span id="current-level-badge"
                 class="px-2 py-0.5 bg-primary/10 text-primary text-[9px] font-bold rounded uppercase">{{
                 current_level|replace('_', ' ') }}</span>
+            <span class="dv-hierarchy-hint">Party <span aria-hidden="true">›</span> Collection <span aria-hidden="true">›</span> Section</span>
         </div>
 
         <div class="flex items-center gap-4 text-[10px] text-gray-500">
@@ -119,16 +90,17 @@
             <div class="h-3 w-px bg-gray-200 dark:bg-gray-700"></div>
             <span id="pagination-info" class="font-medium">0-0 of 0</span>
             <div class="flex items-center gap-1">
-                <button id="btn-prev" class="p-0.5 hover:bg-gray-100 rounded disabled:opacity-50">
+                <button type="button" aria-label="Previous page" title="Previous page" id="btn-prev" class="p-0.5 hover:bg-gray-100 rounded disabled:opacity-50">
                     <span class="material-symbols-outlined text-[16px]">chevron_left</span>
                 </button>
-                <button id="btn-next" class="p-0.5 hover:bg-gray-100 rounded disabled:opacity-50">
+                <button type="button" aria-label="Next page" title="Next page" id="btn-next" class="p-0.5 hover:bg-gray-100 rounded disabled:opacity-50">
                     <span class="material-symbols-outlined text-[16px]">chevron_right</span>
                 </button>
             </div>
         </div>
     </div>
 
+    <div id="design-variant-feedback" class="dv-feedback hidden" role="status" aria-live="polite"><span id="design-variant-message"></span><button type="button" onclick="loadViewData()" id="design-variant-retry" class="hidden">Retry</button></div>
     <!-- Table Container -->
     <div id="table-area" class="flex-1 overflow-auto relative">
         <div id="view-design-variant-supplier-mapping" class="dashboard-view">
@@ -139,7 +111,7 @@
 {% endblock %}
 
 {% block sidebar %}
-<aside
+<aside id="design-variant-filter-sidebar"
     class="w-64 bg-white dark:bg-background-dark border-l border-gray-200 dark:border-gray-800 flex flex-col shrink-0 overflow-hidden">
     <div class="p-4 border-b border-gray-200 dark:border-gray-800 flex-1 overflow-y-auto no-scrollbar">
         <div class="flex items-center justify-between mb-4">
@@ -152,7 +124,7 @@
         <div class="space-y-3">
             {% if filter_options.locations %}
             <div class="space-y-1">
-                <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Location</label>
+                <label for="filter-location" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Location</label>
                 <select id="filter-location"
                     class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                     <option value="">All Locations</option>
@@ -164,7 +136,7 @@
             </div>
             {% endif %}
             <div class="space-y-1">
-                <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Division</label>
+                <label for="filter-division" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Division</label>
                 <select id="filter-division"
                     class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                     <option value="">All Divisions</option>
@@ -175,7 +147,7 @@
                 </select>
             </div>
             <div class="space-y-1">
-                <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Group</label>
+                <label for="filter-group" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Group</label>
                 <select id="filter-group"
                     class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                     <option value="">All Groups</option>
@@ -186,7 +158,7 @@
                 </select>
             </div>
             <div class="space-y-1">
-                <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Purity</label>
+                <label for="filter-purity" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Purity</label>
                 <select id="filter-purity"
                     class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                     <option value="">All Purities</option>
@@ -197,7 +169,7 @@
                 </select>
             </div>
             <div class="space-y-1">
-                <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Classification</label>
+                <label for="filter-classification" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Classification</label>
                 <select id="filter-classification"
                     class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                     <option value="">All Classifications</option>
@@ -211,7 +183,7 @@
                 <div id="filter-make-container"></div>
             </div>
             <div class="space-y-1">
-                <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Collection</label>
+                <label for="filter-collection" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Collection</label>
                 <select id="filter-collection"
                     class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                     <option value="">All Collections</option>
@@ -222,7 +194,7 @@
                 </select>
             </div>
             <div class="space-y-1">
-                <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Section</label>
+                <label for="filter-section" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Section</label>
                 <select id="filter-section"
                     class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                     <option value="">All Sections</option>
@@ -233,7 +205,7 @@
                 </select>
             </div>
             <div class="space-y-1">
-                <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Party</label>
+                <label for="filter-party" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Party</label>
                 <select id="filter-party"
                     class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                     <option value="">All Parties</option>
@@ -247,7 +219,7 @@
             <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest pt-2 block">Owner Filters</label>
             <div class="space-y-2">
                 <div class="space-y-1">
-                    <label class="text-[8px] text-gray-500 uppercase">Classification Owner</label>
+                    <label for="filter-class-owner" class="text-[8px] text-gray-500 uppercase">Classification Owner</label>
                     <select id="filter-class-owner"
                         class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                         <option value="">All Owners</option>
@@ -258,7 +230,7 @@
                     </select>
                 </div>
                 <div class="space-y-1">
-                    <label class="text-[8px] text-gray-500 uppercase">Make Owner</label>
+                    <label for="filter-make-owner" class="text-[8px] text-gray-500 uppercase">Make Owner</label>
                     <select id="filter-make-owner"
                         class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                         <option value="">All Owners</option>
@@ -269,7 +241,7 @@
                     </select>
                 </div>
                 <div class="space-y-1">
-                    <label class="text-[8px] text-gray-500 uppercase">Collection Owner</label>
+                    <label for="filter-coll-owner" class="text-[8px] text-gray-500 uppercase">Collection Owner</label>
                     <select id="filter-coll-owner"
                         class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
                         <option value="">All Owners</option>
@@ -296,5 +268,5 @@
 <script>
     window.designVariantAvailableMakes = {{ (filter_options.makes or []) | tojson | safe }};
 </script>
-<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261204-1') }}"></script>
+<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261204-design') }}"></script>
 {% endblock %}
