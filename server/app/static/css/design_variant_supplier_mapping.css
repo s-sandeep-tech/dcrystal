@@ -49,7 +49,7 @@
 #design-variant-supplier-mapping-main .dv-design-count { color: #137fec; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; text-align: inherit; font-variant-numeric: tabular-nums; }
 #design-variant-supplier-mapping-main .dv-design-count:hover { text-decoration-style: solid; }
 #design-variant-supplier-mapping-main .dv-design-count:disabled { color: var(--dv-muted); text-decoration: none; cursor: default; }
-#design-variant-supplier-mapping-main .dv-design-dialog { width: 960px; height: 720px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 48px); padding: 0; margin: auto; border: 1px solid var(--dv-line); border-radius: 14px; background: var(--dv-bg); color: var(--dv-text); box-shadow: 0 24px 80px #0004; }
+#design-variant-supplier-mapping-main .dv-design-dialog { width: 960px; height: 100dvh; max-width: calc(100vw - 32px); max-height: 100dvh; padding: 0; margin: auto; border: 1px solid var(--dv-line); border-radius: 14px; background: var(--dv-bg); color: var(--dv-text); box-shadow: 0 24px 80px #0004; }
 #design-variant-supplier-mapping-main .dv-design-dialog[open] { display: flex; flex-direction: column; }
 #design-variant-supplier-mapping-main .dv-design-dialog::backdrop { background: #0f172a99; backdrop-filter: blur(3px); }
 #design-variant-supplier-mapping-main .dv-gallery-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--dv-line); flex-shrink: 0; }

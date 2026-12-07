@@ -1,6 +1,6 @@
 # Design Variant Supplier Mapping performance
 
-The report page renders its shell first. Report rows/stats and filter options load through separate authenticated AJAX requests. The report and fixed 960 × 720px image dialog show loading spinners; smaller viewports cap the dialog dimensions and scroll its contents.
+The report page renders its shell first. Report rows/stats and filter options load through separate authenticated AJAX requests. The report and 960px-wide, full-viewport-height image dialog show loading spinners; smaller viewports cap the dialog dimensions and scroll its contents.
 
 ## Database indexes
 
