@@ -391,6 +391,10 @@ def get_design_variant_supplier_mapping_images():
     level = request.args.get('scope_level', 'all')
     if level not in {'all', 'party', 'collection', 'section'}:
         return jsonify(message='Invalid design selection.'), 400
+    design_status = request.args.get('design_status', 'all')
+    statuses = {'accepted': STATUS_ACCEPTED, 'pending': STATUS_PENDING_TO_ACCEPT, 'rejected': STATUS_REJECTED}
+    if design_status != 'all' and design_status not in statuses:
+        return jsonify(message='Invalid design status.'), 400
     page = max(1, request.args.get('page', 1, type=int))
     per_page = 24
     M = DesignVariantSupplierMappingSnapshot
@@ -398,6 +402,8 @@ def get_design_variant_supplier_mapping_images():
         params = _extract_filter_params()
         scope_values = {}
         query = _apply_filters(db.session.query(M), params)
+        if design_status != 'all':
+            query = query.filter(M.status == statuses[design_status])
         for scope, column in [('party', M.party), ('collection', M.collection), ('section', M.section)]:
             if level == 'all':
                 break
@@ -430,7 +436,7 @@ def get_design_variant_supplier_mapping_images():
                 page=page, per_page=per_page, total=total,
                 has_prev=page > 1, has_next=has_next,
             )
-        response = jsonify(cached_mapping_value('gallery', [params, level, scope_values, page], build_gallery, ttl=300))
+        response = jsonify(cached_mapping_value('gallery', [params, level, scope_values, design_status, page], build_gallery, ttl=300))
         response.headers['Cache-Control'] = 'no-store'
         return response
     except Exception:

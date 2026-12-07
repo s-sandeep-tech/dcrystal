@@ -51,15 +51,18 @@
                     aria-label="View design images for {{ r.party if r.level == 'party' else (r.collection if r.level == 'collection' else r.section) }}"
                     {% if not r.total_designs %}disabled{% endif %}>{{ "{:,}".format(r.total_designs or 0) }}</button>
             </td>
-            <td class="text-right px-2 font-bold text-emerald-600">
-                {{ "{:,}".format(r.accepted_designs or 0) }}
+            {% for key, label, status, tone in [
+                ('accepted_designs', 'Accepted', 'accepted', 'emerald'),
+                ('pending_designs', 'Pending acceptance', 'pending', 'amber'),
+                ('rejected_designs', 'Rejected', 'rejected', 'red')
+            ] %}
+            <td class="text-right px-2 font-bold text-{{ tone }}-600">
+                <button type="button" class="dv-design-count" data-design-gallery data-design-status="{{ status }}" data-scope-level="{{ r.level }}"
+                    data-scope-party="{{ r.party }}" data-scope-collection="{{ r.collection }}" data-scope-section="{{ r.section }}"
+                    aria-label="View {{ label|lower }} design images for {{ r.party if r.level == 'party' else (r.collection if r.level == 'collection' else r.section) }}"
+                    {% if not r[key] %}disabled{% endif %}>{{ "{:,}".format(r[key] or 0) }}</button>
             </td>
-            <td class="text-right px-2 font-bold text-amber-600">
-                {{ "{:,}".format(r.pending_designs or 0) }}
-            </td>
-            <td class="text-right px-2 font-bold text-red-600">
-                {{ "{:,}".format(r.rejected_designs or 0) }}
-            </td>
+            {% endfor %}
             <td class="text-right px-2 font-bold text-blue-600">
                 {{ "%.1f"|format(r.avg_delivery_days or 0) }}
             </td>
@@ -83,15 +86,17 @@
                 <button type="button" class="dv-design-count" data-design-gallery data-scope-level="all"
                     aria-label="View images for all filtered designs" {% if not stats or not stats.total_designs_raw %}disabled{% endif %}>{{ stats.total_designs if stats else '0' }}</button>
             </td>
+            {% for key, label, status in [
+                ('accepted_designs', 'Accepted', 'accepted'),
+                ('pending_designs', 'Pending acceptance', 'pending'),
+                ('rejected_designs', 'Rejected', 'rejected')
+            ] %}
             <td class="text-right px-2">
-                <span class="text-emerald-600 text-xs">{{ stats.accepted_designs if stats else '0' }}</span>
+                <button type="button" class="dv-design-count" data-design-gallery data-design-status="{{ status }}" data-scope-level="all"
+                    aria-label="View all filtered {{ label|lower }} design images"
+                    {% if not stats or not (stats[key]|replace(',', '')|int) %}disabled{% endif %}>{{ stats[key] if stats else '0' }}</button>
             </td>
-            <td class="text-right px-2">
-                <span class="text-amber-600 text-xs">{{ stats.pending_designs if stats else '0' }}</span>
-            </td>
-            <td class="text-right px-2">
-                <span class="text-red-600 text-xs">{{ stats.rejected_designs if stats else '0' }}</span>
-            </td>
+            {% endfor %}
             <td class="text-right px-2">
                 <span class="text-blue-600 text-xs">{{ stats.avg_delivery_days if stats else '0.0' }}</span>
             </td>

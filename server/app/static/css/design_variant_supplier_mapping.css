@@ -94,3 +94,10 @@
 #dv-apply-filters:disabled { opacity: .5; cursor: wait; }
 
 #design-variant-supplier-mapping-main .dv-initial-loading[data-loading=true]::before { display: block; margin: 0 auto 14px; }
+
+#design-variant-supplier-mapping-main .dv-design-count[data-design-status=accepted]:enabled { color: #059669; }
+#design-variant-supplier-mapping-main .dv-design-count[data-design-status=pending]:enabled { color: #d97706; }
+#design-variant-supplier-mapping-main .dv-design-count[data-design-status=rejected]:enabled { color: #dc2626; }
+.dark #design-variant-supplier-mapping-main .dv-design-count[data-design-status=accepted]:enabled { color: #34d399; }
+.dark #design-variant-supplier-mapping-main .dv-design-count[data-design-status=pending]:enabled { color: #fbbf24; }
+.dark #design-variant-supplier-mapping-main .dv-design-count[data-design-status=rejected]:enabled { color: #f87171; }

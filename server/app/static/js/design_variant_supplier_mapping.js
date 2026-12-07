@@ -512,6 +512,10 @@ function openDesignGallery(button) {
     const params = new URLSearchParams(window.location.search);
     const level = button.dataset.scopeLevel || 'all';
     params.set('scope_level', level);
+    const designStatus = button.dataset.designStatus || 'all';
+    params.set('design_status', designStatus);
+    const titles = { all: 'Design images', accepted: 'Accepted design images', pending: 'Pending acceptance design images', rejected: 'Rejected design images' };
+    document.getElementById('dv-design-gallery-title').textContent = titles[designStatus] || titles.all;
     const scope = [];
     for (const name of ['party', 'collection', 'section']) {
         params.delete(`scope_${name}`);

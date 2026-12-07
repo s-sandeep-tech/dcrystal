@@ -88,6 +88,45 @@ class SupplierDesignGalleryTests(TestCase):
             self.assertEqual(response[1], 400)
             images.assert_not_called()
 
+    def test_status_galleries_match_status_and_row_filters_without_duplicates(self):
+        self.add(1, status=100)
+        self.add(1, status=100)
+        self.add(1, status=0)  # One design can legitimately appear in two statuses.
+        self.add(2, status=90)
+        self.add(3, status=None)
+        self.add(4, status=0, party='Other party')
+        self.add(5, status=100, make='Silver')
+        self.add(6, status=-10)
+        for status, expected in [('accepted', [uid(1)]), ('pending', [uid(1)]), ('rejected', [uid(2)])]:
+            response, _ = self.lookup(f"make=Gold&scope_level=party&scope_party=AACHAL%27S&design_status={status}")
+            self.assertEqual([r['design_uid'] for r in response.json['designs']], expected)
+            self.assertEqual(response.json['total'], 1)
+        response, _ = self.lookup("make=Gold&scope_level=party&scope_party=AACHAL%27S")
+        self.assertEqual(response.json['total'], 3)
+
+    def test_status_gallery_pagination_does_not_mix_other_statuses(self):
+        for number in range(1, 51):
+            self.add(number, status=100 if number <= 25 else 90)
+        response, _ = self.lookup('design_status=accepted&page=2')
+        self.assertEqual([r['design_uid'] for r in response.json['designs']], [uid(25)])
+        self.assertEqual(response.json['total'], 25)
+        self.assertFalse(response.json['has_next'])
+
+    def test_invalid_status_does_not_fetch_attachments(self):
+        response, images = self.lookup('design_status=invalid')
+        self.assertEqual(response[1], 400)
+        images.assert_not_called()
+
+    def test_gallery_cache_is_separate_for_each_status(self):
+        self.add(1)
+        self.add(2, status=0)
+        with patch.object(report, 'cached_mapping_value', side_effect=lambda namespace, key, build, **kwargs: build()) as cached:
+            self.lookup('design_status=accepted')
+            self.lookup('design_status=pending')
+        keys = [call.args[1] for call in cached.call_args_list]
+        self.assertNotEqual(keys[0], keys[1])
+        self.assertEqual((keys[0][3], keys[1][3]), ('accepted', 'pending'))
+
     def test_source_failure_returns_retryable_message_without_private_details(self):
         self.add(1)
         db.session.commit()

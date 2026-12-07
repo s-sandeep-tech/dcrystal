@@ -24,7 +24,7 @@ Run the SQL script with autocommit enabled; do not wrap concurrent index creatio
 - Filter dropdowns use indexed seeks to enumerate distinct values instead of scanning every repeated value.
 - Stats deduplicate once per design and group. Status counts still count distinct designs independently; delivery averages still weight every matching snapshot row, including duplicates.
 - Report pagination counts only group keys and computes detailed totals for the selected groups. Expanding a row does not recalculate global stats.
-- The gallery selects 25 distinct design UIDs to return 24 and determine whether Next exists. It fetches metadata and attachments only for those 24 designs, without a full result count. The UI uses the clicked table count until the last page gives an exact total.
+- The table's Total designs, Accepted, Pending acceptance and Rejected counts open galleries scoped to the clicked row and status. The gallery selects 25 distinct design UIDs to return 24 and determine whether Next exists. It fetches metadata and attachments only for those 24 designs, without a full result count. The UI uses the clicked table count until the last page gives an exact total.
 - Options, stats and row pages are cached for one hour; gallery pages for five minutes. Every key includes the snapshot's first primary-key row and update timestamp. The sync replaces the table and stamps every row identically, so a completed refresh changes the cache namespace. Empty snapshots bypass caching.
 - Redis failures use database fallback. After a successful sync, PostgreSQL planner statistics are refreshed without rolling back the committed snapshot if maintenance fails.
 
