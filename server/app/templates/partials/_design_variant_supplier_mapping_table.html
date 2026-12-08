@@ -1,17 +1,27 @@
 {% from "partials/_design_variant_acceptance_status.html" import acceptance_status %}
+{% set active_sort = sort_by|default('hierarchy') %}
+{% set active_direction = sort_dir|default('asc') %}
+{% macro sort_heading(key, label, classes, hint='') -%}
+    <th class="{{ classes }}" aria-sort="{{ ('descending' if active_direction == 'desc' else 'ascending') if active_sort == key else 'none' }}">
+        <button type="button" class="dv-sort-button{% if key in ('hierarchy', 'accepted_pct') %} dv-sort-start{% endif %}{% if active_sort == key %} dv-sort-active{% endif %}"
+            data-sort-key="{{ key }}" title="{{ hint or ('Sort by ' ~ label|lower) }}">
+            <span>{{ label }}</span><span class="dv-sort-icon" aria-hidden="true">{{ ('↓' if active_direction == 'desc' else '↑') if active_sort == key else '↕' }}</span>
+        </button>
+    </th>
+{%- endmacro %}
 {% if not is_child_rows %}
 <table class="enterprise-grid w-full text-[10px] border-collapse bg-white dark:bg-gray-900 sticky-header">
     <colgroup><col style="width:36px"><col style="width:32%"><col><col><col><col><col style="width:280px"><col></colgroup>
     <thead>
         <tr class="bg-gray-50 dark:bg-gray-800/50 text-gray-500 uppercase font-bold text-[8px] tracking-wider">
             <th class="col-expander text-center px-0 w-8"></th>
-            <th class="text-left px-2">Party / Collection / Section</th>
-            <th class="text-right px-2 bg-gray-100/30">Total designs</th>
-            <th class="text-right px-2 bg-emerald-50/20">Accepted</th>
-            <th class="text-right px-2 bg-amber-50/20">Pending acceptance</th>
-            <th class="text-right px-2 bg-red-50/20">Rejected</th>
-            <th class="text-left px-2 dv-acceptance-heading">Acceptance status</th>
-            <th class="text-right px-2 bg-blue-50/20">Avg. days</th>
+            {{ sort_heading('hierarchy', 'Party / Collection / Section', 'text-left px-2') }}
+            {{ sort_heading('total_designs', 'Total designs', 'text-right px-2 bg-gray-100/30') }}
+            {{ sort_heading('accepted_designs', 'Accepted', 'text-right px-2 bg-emerald-50/20') }}
+            {{ sort_heading('pending_designs', 'Pending acceptance', 'text-right px-2 bg-amber-50/20') }}
+            {{ sort_heading('rejected_designs', 'Rejected', 'text-right px-2 bg-red-50/20') }}
+            {{ sort_heading('accepted_pct', 'Acceptance status', 'text-left px-2 dv-acceptance-heading', 'Sort by accepted percentage') }}
+            {{ sort_heading('avg_delivery_days', 'Avg. days', 'text-right px-2 bg-blue-50/20') }}
         </tr>
     </thead>
     <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
@@ -112,7 +122,7 @@
     {{ stats | tojson }}
 </script>
 
-<div class="pagination-meta hidden" data-page="{{ pagination.page if pagination else 1 }}"
+<div class="pagination-meta hidden" data-sort-by="{{ active_sort }}" data-sort-dir="{{ active_direction }}" data-page="{{ pagination.page if pagination else 1 }}"
     data-per-page="{{ pagination.per_page if pagination else 50 }}"
     data-total="{{ pagination.total if pagination else 0 }}"
     data-prev-num="{{ pagination.prev_num if pagination and pagination.has_prev else '' }}"

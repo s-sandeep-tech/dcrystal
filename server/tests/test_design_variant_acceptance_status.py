@@ -67,7 +67,7 @@ class AcceptanceStatusTests(unittest.TestCase):
         html = self.env.get_template('partials/_design_variant_supplier_mapping_table.html').render(
             rows=rows, stats=stats, is_child_rows=False, current_level='party', pagination=None)
         self.assertEqual(html.count('class="dv-acceptance-bar"'), 4)
-        self.assertLess(html.index('Acceptance status</th>'), html.index('Avg. days</th>'))
+        self.assertLess(html.index('data-sort-key="accepted_pct"'), html.index('data-sort-key="avg_delivery_days"'))
         self.assertIn('Accepted 10.0%, Pending acceptance 20.0%, Rejected 5.0%.', html)
         self.assertIn('Accepted 100.0%, Pending acceptance 0.0%, Rejected 100.0%.', html)
         footer = html.split('<tfoot', 1)[1]

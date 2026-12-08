@@ -1,6 +1,7 @@
 let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let makeMultiSelect;
 let viewController;
+let pendingSortFocus = null;
 
 function toggleDesignVariantFilters() {
     const sidebar = document.getElementById('design-variant-filter-sidebar');
@@ -36,6 +37,8 @@ async function loadViewData() {
     const activeView = document.getElementById('view-design-variant-supplier-mapping');
     if (!activeView) return;
 
+    const focusKey = pendingSortFocus;
+    pendingSortFocus = null;
     const urlParams = new URLSearchParams(window.location.search);
     const searchParams = urlParams.toString();
     viewController?.abort();
@@ -101,6 +104,7 @@ async function loadViewData() {
             feedback.dataset.loading = 'false';
             const meta = activeView.querySelector('.pagination-meta');
             if (meta) updatePaginationControls(meta.dataset);
+            if (focusKey) activeView.querySelector(`[data-sort-key="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
         }
     }
 }
@@ -303,6 +307,26 @@ function updatePaginationControls(meta) {
         btnNext.onclick = hasNext ? () => changePage(parseInt(meta.nextNum)) : null;
     }
 }
+
+function changeDesignVariantSort(key) {
+    const allowed = new Set(['hierarchy', 'total_designs', 'accepted_designs', 'pending_designs',
+        'rejected_designs', 'accepted_pct', 'avg_delivery_days']);
+    if (!allowed.has(key)) return;
+    const params = new URLSearchParams(window.location.search);
+    const current = allowed.has(params.get('sort_by')) ? params.get('sort_by') : 'hierarchy';
+    const direction = params.get('sort_dir') === 'desc' ? 'desc' : 'asc';
+    const next = current === key ? (direction === 'asc' ? 'desc' : 'asc') : (key === 'hierarchy' ? 'asc' : 'desc');
+    params.set('sort_by', key);
+    params.set('sort_dir', next);
+    params.set('page', 1);
+    pendingSortFocus = key;
+    updateUrlAndLoad(params);
+}
+
+document.addEventListener('click', event => {
+    const button = event.target.closest('[data-sort-key]');
+    if (button) changeDesignVariantSort(button.dataset.sortKey);
+});
 
 function changePage(page) {
     if (!page) return;

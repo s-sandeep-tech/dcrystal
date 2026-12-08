@@ -121,3 +121,8 @@
 #design-variant-supplier-mapping-main .dv-acceptance-segment-rejected { background: #64748b; }
 .dark #design-variant-supplier-mapping-main .dv-acceptance-rejected { color: #cbd5e1; }
 .dark #design-variant-supplier-mapping-main .dv-acceptance-segment-rejected { background: #94a3b8; }
+
+#design-variant-supplier-mapping-main .dv-sort-button { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; width: 100%; padding: 2px 0; font: inherit; color: inherit; text-align: inherit; }
+#design-variant-supplier-mapping-main .dv-sort-button.dv-sort-start { justify-content: flex-start; }
+#design-variant-supplier-mapping-main .dv-sort-button:hover, #design-variant-supplier-mapping-main .dv-sort-button.dv-sort-active { color: #137fec; }
+#design-variant-supplier-mapping-main .dv-sort-icon { flex-shrink: 0; font-size: 12px; line-height: 1; }

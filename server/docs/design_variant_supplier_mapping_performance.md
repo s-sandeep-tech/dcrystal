@@ -24,10 +24,14 @@ Run the SQL script with autocommit enabled; do not wrap concurrent index creatio
 - Filter dropdowns use indexed seeks to enumerate distinct values instead of scanning every repeated value.
 - Acceptance status, before Avg. days, displays accepted, pending and rejected percentages from existing counts in one green/red/grey bar. When their sum exceeds 100%, segment widths are scaled proportionally while labels retain the actual percentages. Every hierarchy level and Grand Total uses its own counts; zero totals display 0.0%. The grey Rejected label and segment are omitted when the rejected count is zero. The bar is 4px high with compact 9px labels. This column adds no database queries.
 - Stats deduplicate once per design and group. Status counts still count distinct designs independently; delivery averages still weight every matching snapshot row, including duplicates.
-- Report pagination counts only group keys and computes detailed totals for the selected groups. Expanding a row does not recalculate global stats.
+- Name sorting counts only group keys and computes detailed totals for the selected groups. Sorting by counts, accepted percentage or delivery days aggregates all matching groups before pagination; a window count avoids repeating that aggregate for the total. Cache keys include the sort column and direction. Expanding a row does not recalculate global stats.
 - The table's Total designs, Accepted, Pending acceptance and Rejected counts open galleries scoped to the clicked row and status. The gallery selects 25 distinct design UIDs to return 24 and determine whether Next exists. It fetches metadata and attachments only for those 24 designs, without a full result count. The UI uses the clicked table count until the last page gives an exact total.
 - Options, stats and row pages are cached for one hour; gallery pages for five minutes. Every key includes the snapshot's first primary-key row and update timestamp. The sync replaces the table and stamps every row identically, so a completed refresh changes the cache namespace. Empty snapshots bypass caching.
 - Redis failures use database fallback. After a successful sync, PostgreSQL planner statistics are refreshed without rolling back the committed snapshot if maintenance fails.
+
+## Sorting
+
+Click a table header to sort; click it again to reverse direction. A newly selected count/metric column starts descending, and the hierarchy column starts ascending. The Acceptance status header sorts by the actual accepted percentage, with zero-total rows treated as 0%. Filters, pagination and subsequent hierarchy expansion retain the selected sort. A sort change returns to page one and collapses expanded rows. Grand Total remains fixed. Equal metrics are ordered by hierarchy keys for stable pagination.
 
 ## Validation
 

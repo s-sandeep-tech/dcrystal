@@ -250,8 +250,21 @@ def _resolve_drilldown(params, parent_level=None, parent_value=None, grandparent
     return base_query, group_cols, level
 
 
-def _fetch_rows(params, page, per_page, parent_level=None, parent_value=None, grandparent_value=None):
+SORT_COLUMNS = {'hierarchy', 'total_designs', 'accepted_designs', 'pending_designs',
+                'rejected_designs', 'accepted_pct', 'avg_delivery_days'}
+
+
+def _normalize_sort(sort_by, sort_dir):
+    sort_by = (sort_by or 'hierarchy').strip().lower()
+    sort_dir = (sort_dir or 'asc').strip().lower()
+    return (sort_by if sort_by in SORT_COLUMNS else 'hierarchy',
+            sort_dir if sort_dir in {'asc', 'desc'} else 'asc')
+
+
+def _fetch_rows(params, page, per_page, parent_level=None, parent_value=None, grandparent_value=None,
+                sort_by='hierarchy', sort_dir='asc'):
     page, per_page = max(1, page), max(1, min(per_page, 100))
+    sort_by, sort_dir = _normalize_sort(sort_by, sort_dir)
 
     def build():
         base_query, group_cols, level = _resolve_drilldown(
@@ -259,28 +272,48 @@ def _fetch_rows(params, page, per_page, parent_level=None, parent_value=None, gr
             grandparent_value=grandparent_value,
         )
         base_query = _apply_filters(base_query, params)
-        keys_query = base_query.with_entities(*group_cols).group_by(*group_cols).order_by(*group_cols)
-        if parent_level:
-            # Child rows have no pager: do not count the whole grouped result.
-            keys = keys_query.limit(per_page).all()
-            total = len(keys)
+        keys_query = base_query.with_entities(*group_cols).group_by(*group_cols)
+        if sort_by == 'hierarchy':
+            # Keep the fast name-sort path: aggregate only visible groups.
+            keys_query = keys_query.order_by(*[col.desc() if sort_dir == 'desc' else col.asc() for col in group_cols])
+            if parent_level:
+                keys = keys_query.limit(per_page).all()
+                total = len(keys)
+            else:
+                pagination = keys_query.paginate(page=page, per_page=per_page, error_out=False)
+                keys, total = pagination.items, pagination.total
+            records = []
+            if keys:
+                selection = or_(*[and_(*[col.is_(None) if value is None else col == value
+                                         for col, value in zip(group_cols, key)]) for key in keys])
+                aggregates = _aggregate_designs(base_query.filter(selection), group_cols).order_by(None)
+                columns = [item['expr'] for item in aggregates.column_descriptions[:len(group_cols)]]
+                records = aggregates.order_by(*[col.desc() if sort_dir == 'desc' else col.asc() for col in columns]).all()
         else:
-            pagination = keys_query.paginate(page=page, per_page=per_page, error_out=False)
-            keys, total = pagination.items, pagination.total
-        rows = []
-        if keys:
-            selection = or_(*[and_(*[col.is_(None) if value is None else col == value
-                                     for col, value in zip(group_cols, key)]) for key in keys])
-            # Calculate detailed totals only for the groups on this page.
-            for r in _aggregate_designs(base_query.filter(selection), group_cols).all():
-                rows.append(dict(
-                    party=r[0] or 'Unknown',
-                    collection=(r[1] or 'Unknown') if level in ('collection', 'section') else '',
-                    section=(r[2] or 'Unknown') if level == 'section' else '', level=level,
-                    total_designs=int(r.total_designs or 0), accepted_designs=int(r.accepted_designs or 0),
-                    pending_designs=int(r.pending_designs or 0), rejected_designs=int(r.rejected_designs or 0),
-                    avg_delivery_days=round(float(r.avg_delivery_days or 0), 1),
-                ))
+            # Metric ordering must happen over ALL matching groups before LIMIT.
+            # A window count avoids repeating the expensive aggregate for pagination.
+            aggregates = _aggregate_designs(base_query, group_cols).order_by(None)
+            columns = {item['name']: item['expr'] for item in aggregates.column_descriptions}
+            target = (func.coalesce(columns['accepted_designs'] * 100.0 /
+                                   func.nullif(columns['total_designs'], 0), 0)
+                      if sort_by == 'accepted_pct' else columns[sort_by])
+            aggregates = aggregates.order_by(target.desc() if sort_dir == 'desc' else target.asc(),
+                                              *[columns[f'g{index}'].asc() for index in range(len(group_cols))])
+            if parent_level:
+                records = aggregates.limit(per_page).all()
+                total = len(records)
+            else:
+                records = aggregates.add_columns(func.count().over().label('group_total')).offset(
+                    (page - 1) * per_page).limit(per_page).all()
+                total = int(records[0].group_total) if records else (keys_query.count() if page > 1 else 0)
+        rows = [dict(
+            party=r[0] or 'Unknown',
+            collection=(r[1] or 'Unknown') if level in ('collection', 'section') else '',
+            section=(r[2] or 'Unknown') if level == 'section' else '', level=level,
+            total_designs=int(r.total_designs or 0), accepted_designs=int(r.accepted_designs or 0),
+            pending_designs=int(r.pending_designs or 0), rejected_designs=int(r.rejected_designs or 0),
+            avg_delivery_days=round(float(r.avg_delivery_days or 0), 1),
+        ) for r in records]
         has_next = page * per_page < total
         return dict(rows=rows, level=level, pagination=dict(
             page=page, per_page=per_page, total=total, has_prev=page > 1,
@@ -288,7 +321,8 @@ def _fetch_rows(params, page, per_page, parent_level=None, parent_value=None, gr
             next_num=page + 1 if has_next else None,
         ))
 
-    data = cached_mapping_value('rows', [params, page, per_page, parent_level, parent_value, grandparent_value], build)
+    data = cached_mapping_value('rows', [params, page, per_page, parent_level, parent_value,
+                                       grandparent_value, sort_by, sort_dir], build)
     return data['rows'], SimpleNamespace(**data['pagination']), data['level']
 
 
@@ -337,6 +371,7 @@ def get_design_variant_supplier_mapping_options():
 def get_design_variant_supplier_mapping_partial():
     try:
         params = _extract_filter_params()
+        sort_by, sort_dir = _normalize_sort(request.args.get('sort_by'), request.args.get('sort_dir'))
         parent_level = request.args.get('parent_level', '').strip() or None
         parent_value = request.args.get('parent_value')
         grandparent_value = request.args.get('grandparent_value')
@@ -352,6 +387,7 @@ def get_design_variant_supplier_mapping_partial():
             parent_level=parent_level,
             parent_value=parent_value,
             grandparent_value=grandparent_value,
+            sort_by=sort_by, sort_dir=sort_dir,
         )
         stats = None if is_child_rows else _compute_stats(params)
 
@@ -364,6 +400,7 @@ def get_design_variant_supplier_mapping_partial():
             parent_level=parent_level,
             parent_value=parent_value,
             stats=stats,
+            sort_by=sort_by, sort_dir=sort_dir,
         )
     except Exception as exc:
         logger.exception("Error in get_design_variant_supplier_mapping_partial")
