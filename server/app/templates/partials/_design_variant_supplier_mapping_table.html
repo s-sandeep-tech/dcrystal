@@ -1,6 +1,7 @@
+{% from "partials/_design_variant_acceptance_status.html" import acceptance_status %}
 {% if not is_child_rows %}
 <table class="enterprise-grid w-full text-[10px] border-collapse bg-white dark:bg-gray-900 sticky-header">
-    <colgroup><col style="width:36px"><col style="width:32%"><col><col><col><col><col></colgroup>
+    <colgroup><col style="width:36px"><col style="width:32%"><col><col><col><col><col style="width:280px"><col></colgroup>
     <thead>
         <tr class="bg-gray-50 dark:bg-gray-800/50 text-gray-500 uppercase font-bold text-[8px] tracking-wider">
             <th class="col-expander text-center px-0 w-8"></th>
@@ -9,6 +10,7 @@
             <th class="text-right px-2 bg-emerald-50/20">Accepted</th>
             <th class="text-right px-2 bg-amber-50/20">Pending acceptance</th>
             <th class="text-right px-2 bg-red-50/20">Rejected</th>
+            <th class="text-left px-2 dv-acceptance-heading">Acceptance status</th>
             <th class="text-right px-2 bg-blue-50/20">Avg. days</th>
         </tr>
     </thead>
@@ -63,6 +65,7 @@
                     {% if not r[key] %}disabled{% endif %}>{{ "{:,}".format(r[key] or 0) }}</button>
             </td>
             {% endfor %}
+            <td class="dv-acceptance-cell">{{ acceptance_status(r.total_designs, r.accepted_designs, r.pending_designs, r.rejected_designs) }}</td>
             <td class="text-right px-2 font-bold text-blue-600">
                 {{ "%.1f"|format(r.avg_delivery_days or 0) }}
             </td>
@@ -71,7 +74,7 @@
 
         {% if not rows and not is_child_rows %}
         <tr>
-            <td colspan="7" class="p-8 text-center text-gray-400 italic">No designs match your filters. Try changing or resetting the filters.</td>
+            <td colspan="8" class="p-8 text-center text-gray-400 italic">No designs match your filters. Try changing or resetting the filters.</td>
         </tr>
         {% endif %}
 
@@ -97,6 +100,7 @@
                     {% if not stats or not (stats[key]|replace(',', '')|int) %}disabled{% endif %}>{{ stats[key] if stats else '0' }}</button>
             </td>
             {% endfor %}
+            <td class="dv-acceptance-cell">{{ acceptance_status(stats.total_designs_raw if stats else 0, stats.accepted_designs if stats else 0, stats.pending_designs if stats else 0, stats.rejected_designs if stats else 0) }}</td>
             <td class="text-right px-2">
                 <span class="text-blue-600 text-xs">{{ stats.avg_delivery_days if stats else '0.0' }}</span>
             </td>

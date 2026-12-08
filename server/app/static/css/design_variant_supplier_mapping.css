@@ -23,7 +23,7 @@
 #design-variant-supplier-mapping-main .dv-hierarchy-hint { color: var(--dv-muted); font-size: 11px; }
 #design-variant-supplier-mapping-main .dv-hierarchy-hint span { margin-inline: 5px; color: #94a3b8; }
 #design-variant-supplier-mapping-main #table-area { min-height: 150px; background: var(--dv-bg); }
-#design-variant-supplier-mapping-main .enterprise-grid { min-width: 850px; font-size: 12px; }
+#design-variant-supplier-mapping-main .enterprise-grid { min-width: 1150px; font-size: 12px; }
 #design-variant-supplier-mapping-main .enterprise-grid :is(th,td) { padding: 11px 12px; border-right: 0; border-bottom: 1px solid var(--dv-line); }
 #design-variant-supplier-mapping-main .enterprise-grid th { font-size: 10px; text-transform: none; letter-spacing: 0; color: var(--dv-muted); white-space: normal; background: var(--dv-subtle); }
 #design-variant-supplier-mapping-main .enterprise-grid td { font-variant-numeric: tabular-nums; }
@@ -47,6 +47,7 @@
 }
 
 #design-variant-supplier-mapping-main .dv-design-count { color: #137fec; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; cursor: pointer; text-align: inherit; font-variant-numeric: tabular-nums; }
+#design-variant-supplier-mapping-main .enterprise-grid .dv-design-count { font-size: 14px; line-height: 20px; font-weight: 700; }
 #design-variant-supplier-mapping-main .dv-design-count:hover { text-decoration-style: solid; }
 #design-variant-supplier-mapping-main .dv-design-count:disabled { color: var(--dv-muted); text-decoration: none; cursor: default; }
 #design-variant-supplier-mapping-main .dv-design-dialog { width: 960px; height: 100dvh; max-width: calc(100vw - 32px); max-height: 100dvh; padding: 0; margin: auto; border: 1px solid var(--dv-line); border-radius: 14px; background: var(--dv-bg); color: var(--dv-text); box-shadow: 0 24px 80px #0004; }
@@ -101,3 +102,22 @@
 .dark #design-variant-supplier-mapping-main .dv-design-count[data-design-status=accepted]:enabled { color: #34d399; }
 .dark #design-variant-supplier-mapping-main .dv-design-count[data-design-status=pending]:enabled { color: #fbbf24; }
 .dark #design-variant-supplier-mapping-main .dv-design-count[data-design-status=rejected]:enabled { color: #f87171; }
+
+#design-variant-supplier-mapping-main .dv-acceptance-status { width: 100%; min-width: 0; }
+#design-variant-supplier-mapping-main .dv-acceptance-labels { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 4px; font-size: 9px; line-height: 12px; font-weight: 400; white-space: nowrap; }
+#design-variant-supplier-mapping-main .dv-acceptance-labels strong { font-weight: 700; }
+#design-variant-supplier-mapping-main .dv-acceptance-accepted { color: #047857; }
+#design-variant-supplier-mapping-main .dv-acceptance-pending { color: #b91c1c; }
+#design-variant-supplier-mapping-main .dv-acceptance-bar { display: flex; height: 4px; width: 100%; overflow: hidden; border-radius: 999px; background: var(--dv-line); }
+#design-variant-supplier-mapping-main .dv-acceptance-segment { display: block; height: 100%; flex: 0 0 auto; }
+#design-variant-supplier-mapping-main .dv-acceptance-segment-accepted { background: #059669; }
+#design-variant-supplier-mapping-main .dv-acceptance-segment-pending { background: #dc2626; }
+.dark #design-variant-supplier-mapping-main .dv-acceptance-accepted { color: #34d399; }
+.dark #design-variant-supplier-mapping-main .dv-acceptance-pending { color: #f87171; }
+.dark #design-variant-supplier-mapping-main .dv-acceptance-segment-accepted { background: #34d399; }
+.dark #design-variant-supplier-mapping-main .dv-acceptance-segment-pending { background: #f87171; }
+
+#design-variant-supplier-mapping-main .dv-acceptance-rejected { color: #475569; }
+#design-variant-supplier-mapping-main .dv-acceptance-segment-rejected { background: #64748b; }
+.dark #design-variant-supplier-mapping-main .dv-acceptance-rejected { color: #cbd5e1; }
+.dark #design-variant-supplier-mapping-main .dv-acceptance-segment-rejected { background: #94a3b8; }
