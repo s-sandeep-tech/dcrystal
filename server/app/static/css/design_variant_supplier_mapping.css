@@ -108,7 +108,7 @@
 #design-variant-supplier-mapping-main .dv-acceptance-labels strong { font-weight: 700; }
 #design-variant-supplier-mapping-main .dv-acceptance-accepted { color: #047857; }
 #design-variant-supplier-mapping-main .dv-acceptance-pending { color: #b91c1c; }
-#design-variant-supplier-mapping-main .dv-acceptance-bar { display: flex; height: 4px; width: 100%; overflow: hidden; border-radius: 999px; background: var(--dv-line); }
+#design-variant-supplier-mapping-main .dv-acceptance-bar { display: flex; height: 2px; width: 100%; overflow: hidden; border-radius: 999px; background: var(--dv-line); }
 #design-variant-supplier-mapping-main .dv-acceptance-segment { display: block; height: 100%; flex: 0 0 auto; }
 #design-variant-supplier-mapping-main .dv-acceptance-segment-accepted { background: #059669; }
 #design-variant-supplier-mapping-main .dv-acceptance-segment-pending { background: #dc2626; }
