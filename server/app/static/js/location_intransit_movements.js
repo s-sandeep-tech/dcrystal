@@ -21,7 +21,7 @@
         const current = new AbortController();
         controller = current;
         const content = document.getElementById('stockMovementContent');
-        content.innerHTML = '<div class="px-5 py-8 text-center text-xs text-gray-500" role="status">Loading in-transit stock movements…</div>';
+        content.innerHTML = '<div class="flex items-center justify-center gap-2 px-5 py-8 text-xs text-gray-500" role="status"><span class="size-4 shrink-0 rounded-full border-2 border-gray-200 border-t-primary animate-spin" aria-hidden="true"></span><span>Loading in-transit stock movements…</span></div>';
         const timeout = window.setTimeout(() => current.abort(), 30000);
         try {
             const response = await fetch(`/api/location-physical-stock-status/intransit-movements?${params}`, {
