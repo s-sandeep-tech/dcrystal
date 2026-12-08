@@ -3,28 +3,19 @@
     {% set accepted = accepted|default(0, true)|string|replace(',', '')|float %}
     {% set pending = pending|default(0, true)|string|replace(',', '')|float %}
     {% set rejected = rejected|default(0, true)|string|replace(',', '')|float %}
-    {% set rejected_pct = (rejected / total * 100) if total > 0 else 0 %}
-    {% set combined = accepted + pending + rejected %}
     {% set accepted_pct = (accepted / total * 100) if total > 0 else 0 %}
     {% set pending_pct = (pending / total * 100) if total > 0 else 0 %}
-    {% set normalized = total > 0 and combined > total %}
-    {% set accepted_width = (accepted / combined * 100) if normalized else accepted_pct %}
-    {% set pending_width = (pending / combined * 100) if normalized else pending_pct %}
-    {% set rejected_width = ([100 - accepted_width - pending_width, 0]|max) if normalized else rejected_pct %}
-    {% set description = 'Accepted %.1f%%, Pending acceptance %.1f%%'|format(accepted_pct, pending_pct) %}
-    {% if rejected > 0 %}{% set description = description ~ (', Rejected %.1f%%'|format(rejected_pct)) %}{% endif %}
-    {% set description = description ~ '.' %}
-    {% if normalized %}{% set description = description ~ ' Designs can appear in multiple statuses; bar segments are scaled to fit.' %}{% endif %}
-    <div class="dv-acceptance-status" role="img" aria-label="{{ description }}" title="{{ description }}" data-normalized="{{ 'true' if normalized else 'false' }}">
-        <div class="dv-acceptance-labels" aria-hidden="true">
-            <span class="dv-acceptance-accepted">Accepted <strong>{{ '%.1f'|format(accepted_pct) }}%</strong></span>
-            <span class="dv-acceptance-pending">Pending <strong>{{ '%.1f'|format(pending_pct) }}%</strong></span>
-            {% if rejected > 0 %}<span class="dv-acceptance-rejected">Rejected <strong>{{ '%.1f'|format(rejected_pct) }}%</strong></span>{% endif %}
-        </div>
-        <div class="dv-acceptance-bar" aria-hidden="true">
-            <span class="dv-acceptance-segment dv-acceptance-segment-accepted" style="width: {{ '%.4f'|format(accepted_width) }}%"></span>
-            <span class="dv-acceptance-segment dv-acceptance-segment-pending" style="width: {{ '%.4f'|format(pending_width) }}%"></span>
-            {% if rejected > 0 %}<span class="dv-acceptance-segment dv-acceptance-segment-rejected" style="width: {{ '%.4f'|format(rejected_width) }}%"></span>{% endif %}
-        </div>
+    {% set rejected_pct = (rejected / total * 100) if total > 0 else 0 %}
+    {% set description = 'Accepted %.1f%%, Pending acceptance %.1f%%, Rejected %.1f%%. Each percentage uses unique designs in this scope; a design can appear in multiple statuses.'|format(accepted_pct, pending_pct, rejected_pct) %}
+    <div class="dv-acceptance-status" role="img" aria-label="{{ description }}" title="{{ description }}" data-percentage-basis="unique-designs">
+        {% for label, abbreviation, tone, count, percentage in [
+            ('Accepted', 'A', 'accepted', accepted, accepted_pct),
+            ('Pending acceptance', 'P', 'pending', pending, pending_pct),
+            ('Rejected', 'R', 'rejected', rejected, rejected_pct)
+        ] %}
+        <span class="dv-status-chip dv-status-{{ tone }}{% if not count %} dv-status-zero{% endif %}" aria-hidden="true" title="{{ label }}: {{ '%.1f'|format(percentage) }}% of unique designs">
+            <span class="dv-status-initial">{{ abbreviation }}</span><span>{{ '%.1f'|format(percentage) }}%</span>
+        </span>
+        {% endfor %}
     </div>
 {%- endmacro %}

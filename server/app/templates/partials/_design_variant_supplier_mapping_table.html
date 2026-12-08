@@ -11,17 +11,17 @@
 {%- endmacro %}
 {% if not is_child_rows %}
 <table class="enterprise-grid w-full text-[10px] border-collapse bg-white dark:bg-gray-900 sticky-header">
-    <colgroup><col style="width:36px"><col style="width:32%"><col><col><col style="width:140px"><col><col style="width:280px"><col></colgroup>
+    <colgroup><col style="width:36px"><col style="width:30%"><col style="width:100px"><col style="width:95px"><col style="width:140px"><col style="width:95px"><col style="width:250px"><col style="width:90px"></colgroup>
     <thead>
-        <tr class="bg-gray-50 dark:bg-gray-800/50 text-gray-500 uppercase font-bold text-[8px] tracking-wider">
+        <tr class="bg-gray-50 dark:bg-gray-800/50 text-gray-500 font-medium text-[10px] tracking-wider">
             <th class="col-expander text-center px-0 w-8"></th>
             {{ sort_heading('hierarchy', 'Party / Collection / Section', 'text-left px-2') }}
-            {{ sort_heading('total_designs', 'Total designs', 'text-right px-2 bg-gray-100/30') }}
-            {{ sort_heading('accepted_designs', 'Accepted', 'text-right px-2 bg-emerald-50/20') }}
-            {{ sort_heading('pending_designs', 'Pending acceptance', 'text-right px-2 bg-amber-50/20') }}
-            {{ sort_heading('rejected_designs', 'Rejected', 'text-right px-2 bg-red-50/20') }}
-            {{ sort_heading('accepted_pct', 'Acceptance status', 'text-left px-2 dv-acceptance-heading', 'Sort by accepted percentage') }}
-            {{ sort_heading('avg_delivery_days', 'Avg. days', 'text-right px-2 bg-blue-50/20') }}
+            {{ sort_heading('total_designs', 'Total designs', 'text-right px-2 ') }}
+            {{ sort_heading('accepted_designs', 'Accepted', 'text-right px-2 ') }}
+            {{ sort_heading('pending_designs', 'Pending acceptance', 'text-right px-2 ') }}
+            {{ sort_heading('rejected_designs', 'Rejected', 'text-right px-2 ') }}
+            {{ sort_heading('accepted_pct', 'Design coverage', 'text-left px-2 dv-acceptance-heading', 'Sort by accepted share of unique designs; statuses may overlap') }}
+            {{ sort_heading('avg_delivery_days', 'Avg. days', 'text-right px-2 ') }}
         </tr>
     </thead>
     <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
@@ -35,14 +35,14 @@
                     type="button" aria-expanded="false" aria-label="Expand {{ r.level }} {{ r.party if r.level == 'party' else r.collection }}"
                     data-value="{{ r.party if r.level == 'party' else r.collection }}" data-grandparent="{{ r.party if r.level == 'collection' else '' }}"
                     onclick="toggleRow(this, this.closest('tr').dataset.level, this.dataset.value, this.dataset.grandparent || null)"
-                    class="flex items-center justify-center w-full h-full text-gray-400 group-hover:text-primary transition-colors focus:outline-none">
-                    <span class="material-symbols-outlined text-[17px]">add_circle</span>
+                    class="dv-expand-button flex items-center justify-center w-full h-full text-gray-400 group-hover:text-primary transition-colors">
+                    <span class="material-symbols-outlined text-[17px]">chevron_right</span>
                 </button>
                 {% else %}
                 <span class="material-symbols-outlined text-[8px] text-gray-200">fiber_manual_record</span>
                 {% endif %}
             </td>
-            <td class="px-2 font-bold" title="{{ r.party if r.level == 'party' else (r.collection if r.level == 'collection' else r.section) }}">
+            <td class="px-2 dv-hierarchy-name" title="{{ r.party if r.level == 'party' else (r.collection if r.level == 'collection' else r.section) }}">
                 <div class="flex items-center gap-1"
                     style="padding-left: {{ '0px' if r.level == 'party' else ('12px' if r.level == 'collection' else '24px') }}">
                     <span class="material-symbols-outlined text-[12px] text-gray-300">
@@ -57,7 +57,7 @@
                     {% endif %}
                 </div>
             </td>
-            <td class="text-right px-2 font-bold text-gray-700 dark:text-gray-200">
+            <td class="text-right px-2 text-gray-700 dark:text-gray-200">
                 <button type="button" class="dv-design-count" data-design-gallery data-scope-level="{{ r.level }}"
                     data-scope-party="{{ r.party }}" data-scope-collection="{{ r.collection }}" data-scope-section="{{ r.section }}"
                     aria-label="View design images for {{ r.party if r.level == 'party' else (r.collection if r.level == 'collection' else r.section) }}"
@@ -68,7 +68,7 @@
                 ('pending_designs', 'Pending acceptance', 'pending', 'amber'),
                 ('rejected_designs', 'Rejected', 'rejected', 'red')
             ] %}
-            <td class="text-right px-2 font-bold text-{{ tone }}-600">
+            <td class="text-right px-2 text-{{ tone }}-600">
                 <button type="button" class="dv-design-count" data-design-gallery data-design-status="{{ status }}" data-scope-level="{{ r.level }}"
                     data-scope-party="{{ r.party }}" data-scope-collection="{{ r.collection }}" data-scope-section="{{ r.section }}"
                     aria-label="View {{ label|lower }} design images for {{ r.party if r.level == 'party' else (r.collection if r.level == 'collection' else r.section) }}"
@@ -76,7 +76,7 @@
             </td>
             {% endfor %}
             <td class="dv-acceptance-cell">{{ acceptance_status(r.total_designs, r.accepted_designs, r.pending_designs, r.rejected_designs) }}</td>
-            <td class="text-right px-2 font-bold text-blue-600">
+            <td class="text-right px-2 text-blue-600">
                 {{ "%.1f"|format(r.avg_delivery_days or 0) }}
             </td>
         </tr>
@@ -91,7 +91,7 @@
         {% if not is_child_rows %}
     </tbody>
     <tfoot
-        class="bg-gray-50 dark:bg-gray-800 border-t-2 border-gray-200 dark:border-gray-700 font-bold sticky bottom-0 z-10">
+        class="sticky-footer bg-gray-50 dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 font-bold sticky bottom-0 z-10">
         <tr>
             <td colspan="2" class="px-2 py-3 text-left uppercase tracking-wider text-gray-500 text-[10px]">Grand Total
             </td>

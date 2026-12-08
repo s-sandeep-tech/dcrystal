@@ -156,7 +156,12 @@ def _build_filter_options():
 
 
 def _aggregate_designs(base_query, group_cols):
-    """Deduplicate once per design/group; preserve the original row-weighted AVG."""
+    """Count unique designs per scope and independently per status.
+
+    A design can have accepted and pending/rejected mappings simultaneously.
+    These counts are overlapping coverage, not a mutually exclusive breakdown.
+    Preserve the original row-weighted delivery-day average.
+    """
     M = DesignVariantSupplierMappingSnapshot
     groups = [col.label(f'g{index}') for index, col in enumerate(group_cols)]
     designs = base_query.with_entities(

@@ -4,7 +4,7 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/order_status.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/design_variant_supplier_mapping.css', v='20261208-table-rows-8px') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/design_variant_supplier_mapping.css', v='20261208-compact-toolbar') }}">
 {% endblock %}
 
 {% block content %}
@@ -14,8 +14,7 @@
     <div
         class="w-full bg-white dark:bg-background-dark border-b border-gray-200 dark:border-gray-800 px-4 py-2 shrink-0 flex items-center justify-between dv-header">
         <div class="flex items-center gap-4">
-            <h2 class="text-sm font-bold tracking-tight">Design Variant Supplier Mapping <span
-                    class="ml-2 text-[10px] font-normal px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 rounded uppercase tracking-widest text-gray-500">v1.0</span>
+            <h2 class="text-sm font-bold tracking-tight">Design Variant Supplier Mapping
             </h2>
         </div>
         <div class="flex items-center gap-3 dv-actions">
@@ -45,7 +44,7 @@
         </div>
     </div>
 
-    <!-- Summary cards follow the report status colors used throughout the app. -->
+    <!-- Distinct design counts; status coverage is measured independently. -->
     <div class="dv-stats">
         {% set cards = [
             ('total-designs', 'Total designs', 'total_designs', 'primary', 'diamond', none),
@@ -59,10 +58,9 @@
             <div class="dv-stat-heading"><span>{{ label }}</span><span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span></div>
             <p id="stat-{{ id }}" class="dv-stat-value">{{ stats[key] if stats else '0' }}</p>
             {% if percentage %}
-            <div class="dv-stat-caption"><span id="stat-{{ tone }}-percent">{{ stats[percentage] if stats else 0 }}%</span> of total designs</div>
-            <div class="dv-progress"><div id="stat-{{ tone }}-bar" style="width: {{ stats[percentage] if stats else 0 }}%"></div></div>
+            <div class="dv-stat-caption"><span id="stat-{{ tone }}-percent">{{ stats[percentage] if stats else 0 }}%</span> of unique designs</div>
             {% elif tone == 'delivery' %}<div class="dv-stat-caption">Average delivery time</div>
-            {% else %}<div class="dv-stat-caption">Across selected filters</div>{% endif %}
+            {% else %}<div class="dv-stat-caption">Unique designs · selected filters</div>{% endif %}
         </div>
         {% endfor %}
     </div>
@@ -78,7 +76,12 @@
             <span class="dv-hierarchy-hint">Party <span aria-hidden="true">›</span> Collection <span aria-hidden="true">›</span> Section</span>
         </div>
 
-        <div class="flex items-center gap-4 text-[10px] text-gray-500">
+        <div class="dv-status-guide" aria-label="Design status coverage legend">
+            <div class="dv-status-legend"><span><i class="dv-legend-accepted" aria-hidden="true"></i>A · Accepted</span><span><i class="dv-legend-pending" aria-hidden="true"></i>P · Pending</span><span><i class="dv-legend-rejected" aria-hidden="true"></i>R · Rejected</span></div>
+            <span class="dv-status-note" title="Percentages use unique designs. A design can appear in multiple statuses.">Percentages use unique designs. A design can appear in multiple statuses.</span>
+        </div>
+
+        <div class="dv-pagination-controls flex items-center gap-4 text-[10px] text-gray-500">
             <div class="flex items-center gap-2">
                 <span class="text-gray-400">Rows:</span>
                 <select id="per-page-select" onchange="changePerPage(this.value)"
@@ -131,8 +134,8 @@
 {% block sidebar %}
 <aside id="design-variant-filter-sidebar"
     class="w-64 bg-white dark:bg-background-dark border-l border-gray-200 dark:border-gray-800 flex flex-col shrink-0 overflow-hidden">
-    <div class="p-4 border-b border-gray-200 dark:border-gray-800 flex-1 overflow-y-auto no-scrollbar">
-        <div class="flex items-center justify-between mb-4">
+    <div class="dv-filter-scroll p-4 flex-1 min-h-0 overflow-y-auto">
+        <div class="dv-filter-heading flex items-center justify-between mb-4">
             <h2 class="text-xs font-bold flex items-center gap-2">
                 <span class="material-symbols-outlined text-primary text-sm">filter_alt</span> FILTERS
             </h2>
@@ -141,7 +144,8 @@
         </div>
         <p id="dv-filter-status" class="text-xs text-gray-500" role="status">Loading filters…</p>
         <button type="button" id="dv-filter-retry" class="text-xs text-primary" hidden>Retry filters</button>
-        <div class="space-y-3">
+        <div class="dv-filter-fields space-y-3">
+            <p class="dv-filter-group-title">Product filters</p>
             {% if filter_options.locations %}
             <div class="space-y-1">
                 <label for="filter-location" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Location</label>
@@ -236,7 +240,7 @@
                 </select>
             </div>
 
-            <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest pt-2 block">Owner Filters</label>
+            <p class="dv-filter-group-title dv-owner-group">Owner filters</p>
             <div class="space-y-2">
                 <div class="space-y-1">
                     <label for="filter-class-owner" class="text-[8px] text-gray-500 uppercase">Classification Owner</label>
@@ -274,7 +278,7 @@
             </div>
         </div>
     </div>
-    <div class="p-4 border-t border-gray-200 dark:border-gray-800">
+    <div class="dv-filter-footer shrink-0 p-4 border-t border-gray-200 dark:border-gray-800">
         <button id="dv-apply-filters" disabled onclick="applyGlobalFilters()"
             class="w-full bg-primary hover:bg-primary/90 text-white font-bold py-2.5 rounded text-[11px] shadow-sm flex items-center justify-center gap-2">
             <span class="material-symbols-outlined text-sm">search_check</span> APPLY FILTERS
@@ -288,5 +292,5 @@
 <script>
     window.designVariantAvailableMakes = {{ (filter_options.makes or []) | tojson | safe }};
 </script>
-<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261208-report-sorting') }}"></script>
+<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261208-compact-toolbar') }}"></script>
 {% endblock %}

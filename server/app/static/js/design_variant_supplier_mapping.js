@@ -152,7 +152,7 @@ async function toggleRow(btn, level, value, grandparentValue = null) {
     if (!tr) return;
 
     const icon = btn.querySelector('.material-symbols-outlined');
-    const isExpanded = icon.textContent === 'remove_circle';
+    const isExpanded = icon.textContent === 'expand_more';
 
     if (isExpanded) {
         let nextTr = tr.nextElementSibling;
@@ -165,7 +165,7 @@ async function toggleRow(btn, level, value, grandparentValue = null) {
             nextTr = nextTr.nextElementSibling;
             toRemove.remove();
         }
-        icon.textContent = 'add_circle';
+        icon.textContent = 'chevron_right';
         btn.setAttribute('aria-expanded', 'false');
         btn.setAttribute('aria-label', `Expand ${level} ${value}`);
         tr.classList.remove('dv-expanded');
@@ -202,7 +202,7 @@ async function toggleRow(btn, level, value, grandparentValue = null) {
                 referenceNode = newRow;
             });
 
-            icon.textContent = 'remove_circle';
+            icon.textContent = 'expand_more';
             btn.setAttribute('aria-expanded', 'true');
             btn.setAttribute('aria-label', `Collapse ${level} ${value}`);
             tr.classList.add('dv-expanded');

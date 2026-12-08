@@ -56,6 +56,26 @@ class SupplierReportPerformanceTests(TestCase):
         unknown, _, _ = report._fetch_rows(self.params, 1, 1)
         self.assertEqual(unknown[0]['party'], 'Unknown')
 
+    def test_percentages_use_unique_designs_and_allow_overlapping_statuses(self):
+        self.seed()
+        stats = report._calculate_stats(self.params)
+        # Removed-only design 3 and null UIDs are excluded from design counts.
+        self.assertEqual(stats['total_designs_raw'], 3)
+        self.assertEqual((stats['accepted_perc'], stats['pending_perc'], stats['rejected_perc']),
+                         (66.7, 33.3, 33.3))
+        params = {**self.params, 'party': 'A'}
+        stats = report._calculate_stats(params)
+        self.assertEqual(stats['total_designs_raw'], 2)
+        self.assertEqual((stats['accepted_perc'], stats['pending_perc'], stats['rejected_perc']),
+                         (50.0, 50.0, 50.0))
+        # Filtering down to the one design with accepted and pending mappings
+        # legitimately yields 100% in both statuses.
+        self.model.query.filter(self.model.design_uid != '1').delete(synchronize_session=False)
+        db.session.commit()
+        stats = report._calculate_stats(params)
+        self.assertEqual(stats['total_designs_raw'], 1)
+        self.assertEqual((stats['accepted_perc'], stats['pending_perc']), (100.0, 100.0))
+
     def test_empty_filtered_report_preserves_zero_stats(self):
         self.seed()
         params = dict(self.params, party='missing')
