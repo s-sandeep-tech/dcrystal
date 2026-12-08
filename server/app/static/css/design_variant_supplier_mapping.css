@@ -24,7 +24,7 @@
 #design-variant-supplier-mapping-main .dv-hierarchy-hint span { margin-inline: 5px; color: #94a3b8; }
 #design-variant-supplier-mapping-main #table-area { min-height: 150px; background: var(--dv-bg); }
 #design-variant-supplier-mapping-main .enterprise-grid { min-width: 1240px; font-size: 12px; }
-#design-variant-supplier-mapping-main .enterprise-grid :is(th,td) { padding: 11px 12px; border-right: 0; border-bottom: 1px solid var(--dv-line); }
+#design-variant-supplier-mapping-main .enterprise-grid :is(th,td) { padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--dv-line); }
 #design-variant-supplier-mapping-main .enterprise-grid th { font-size: 10px; text-transform: none; letter-spacing: 0; color: var(--dv-muted); white-space: normal; background: var(--dv-subtle); }
 #design-variant-supplier-mapping-main .enterprise-grid td { font-variant-numeric: tabular-nums; }
 #design-variant-supplier-mapping-main .enterprise-grid tbody tr:hover { background: var(--dv-subtle); }
