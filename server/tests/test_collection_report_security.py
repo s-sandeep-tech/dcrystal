@@ -36,6 +36,7 @@ class CollectionSecurityTests(unittest.TestCase):
         self.paths = [
             ('GET', '/partial/collection-wise-average-delivery-days'),
             ('GET', '/partial/collection-wise-average-delivery-days/collection-rows'),
+            ('GET', '/partial/collection-wise-average-delivery-days/location-barcodes'),
             ('GET', '/api/collection-wise-average-delivery-days/options'),
             ('GET', '/api/collection-wise-average-delivery-days/supplier-delivery-times'),
             ('POST', '/api/collection-wise-average-delivery-days/export'),

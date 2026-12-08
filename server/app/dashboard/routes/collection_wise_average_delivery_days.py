@@ -8,6 +8,7 @@ from sqlalchemy import and_, or_, case, func, distinct, false
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import logging
+import json
 
 logger = logging.getLogger(__name__)
 
@@ -487,7 +488,7 @@ def build_snapshot_query(args):
     return query
 
 
-def build_collection_summary_query(args):
+def build_collection_summary_query(args, *, by_location=False):
     snapshot = CollectionWiseAverageDeliveryDaysSnapshot
     as_on_date = datetime.now(ZoneInfo('Asia/Kolkata')).date()
     party_to_shop_days = case(
@@ -589,14 +590,14 @@ def build_collection_summary_query(args):
         'last_morr_received_date': func.max(snapshot.morr_received_date),
     }
 
+    dimensions = [snapshot.collection, snapshot.master_collection]
+    if by_location:
+        dimensions.append(snapshot.location)
+
     query = build_snapshot_query(args).with_entities(
-        snapshot.collection.label('collection'),
-        snapshot.master_collection.label('master_collection'),
+        *dimensions,
         *(expression.label(name) for name, expression in metrics.items()),
-    ).group_by(
-        snapshot.collection,
-        snapshot.master_collection,
-    )
+    ).group_by(*dimensions)
 
     return query, metrics
 
@@ -877,45 +878,93 @@ def get_collection_wise_average_delivery_days_partial():
         )
 
 
+def parse_delivery_group_key(raw_key, *, include_location=False):
+    key = json.loads(raw_key)
+    fields = {'collection', 'master_collection'}
+    if include_location:
+        fields.add('location')
+    if (not isinstance(key, dict) or set(key) != fields
+            or any(value is not None and not isinstance(value, str) for value in key.values())):
+        raise ValueError('Invalid delivery group.')
+    return key
+
+
 @dashboard_bp.route('/partial/collection-wise-average-delivery-days/collection-rows')
 @jwt_required()
 @require_report_access('/collection-wise-average-delivery-days')
 def get_collection_wise_average_delivery_days_collection_rows():
     try:
-        collection = request.args.get('group_collection', '').strip()
-        if not collection:
+        try:
+            group_key = parse_delivery_group_key(request.args.get('group_key', 'null'))
+        except (ValueError, TypeError):
             return render_template(
                 'partials/_view_collection_wise_average_delivery_days_rows.html',
-                rows=[],
-                error_message='Collection is required.'
+                rows=[], error_message='A valid collection and master collection are required.'
             ), 400
 
-        page = request.args.get('detail_page', 1, type=int)
-        per_page = min(request.args.get('detail_per_page', 25, type=int), 100)
+        page = max(request.args.get('detail_page', 1, type=int), 1)
+        per_page = max(1, min(request.args.get('detail_per_page', 25, type=int), 100))
         snapshot = CollectionWiseAverageDeliveryDaysSnapshot
-        query = build_snapshot_query(request.args).filter(snapshot.collection == collection)
-        pagination = query.order_by(
-            snapshot.ordered_date.desc().nullslast(),
-            snapshot.id.desc(),
-        ).paginate(page=page, per_page=per_page, error_out=False)
+        query, _ = build_collection_summary_query(request.args, by_location=True)
+        query = query.filter(
+            snapshot.collection == group_key['collection'],
+            snapshot.master_collection == group_key['master_collection'],
+        )
+        pagination = query.order_by(snapshot.location.asc().nullslast()).paginate(
+            page=page, per_page=per_page, error_out=False)
 
         return render_template(
             'partials/_view_collection_wise_average_delivery_days_rows.html',
-            rows=build_delivery_display_rows(pagination.items),
-            collection=collection,
+            rows=pagination.items,
             page=page,
             per_page=per_page,
             total_pages=pagination.pages or 1,
             total_records=pagination.total,
         )
     except Exception as e:
-        logger.error(f"Error rendering collection delivery detail rows: {str(e)}")
+        logger.error(f"Error rendering collection location summary rows: {str(e)}")
         db.session.rollback()
         return render_template(
             'partials/_view_collection_wise_average_delivery_days_rows.html',
             rows=[],
             error_message=str(e)
         ), 500
+
+
+@dashboard_bp.route('/partial/collection-wise-average-delivery-days/location-barcodes')
+@jwt_required()
+@require_report_access('/collection-wise-average-delivery-days')
+def get_collection_location_barcode_rows():
+    template = 'partials/_view_collection_delivery_barcode_rows.html'
+    try:
+        try:
+            group_key = parse_delivery_group_key(
+                request.args.get('group_key', 'null'), include_location=True)
+        except (ValueError, TypeError):
+            return render_template(template, rows=[],
+                                   error_message='A valid collection, master collection and location are required.'), 400
+
+        page = max(request.args.get('barcode_page', 1, type=int), 1)
+        per_page = max(1, min(request.args.get('barcode_per_page', 25, type=int), 100))
+        snapshot = CollectionWiseAverageDeliveryDaysSnapshot
+        query = build_snapshot_query(request.args).filter(
+            snapshot.collection == group_key['collection'],
+            snapshot.master_collection == group_key['master_collection'],
+            snapshot.location == group_key['location'],
+        )
+        pagination = query.order_by(
+            snapshot.ordered_date.desc().nullslast(), snapshot.id.desc(),
+        ).paginate(page=page, per_page=per_page, error_out=False)
+        return render_template(
+            template, rows=build_delivery_display_rows(pagination.items),
+            page=page, per_page=per_page,
+            total_pages=pagination.pages or 1, total_records=pagination.total,
+        )
+    except Exception:
+        logger.exception('Error rendering collection location barcode rows')
+        db.session.rollback()
+        return render_template(template, rows=[],
+                               error_message='Unable to load barcode records.'), 500
 
 
 @dashboard_bp.route('/api/collection-wise-average-delivery-days/supplier-delivery-times')

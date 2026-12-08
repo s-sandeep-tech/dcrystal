@@ -111,7 +111,7 @@
                         <button type="button"
                             data-collection-toggle
                             data-group-id="{{ group_id }}"
-                            data-collection-name="{{ row.collection }}"
+                            data-group-key='{{ {"collection": row.collection, "master_collection": row.master_collection}|tojson }}'
                             aria-expanded="false"
                             class="flex w-full items-center gap-2 text-left group">
                             <span data-collection-toggle-icon class="material-symbols-outlined text-[16px] text-gray-400 group-hover:text-primary transition-transform">chevron_right</span>

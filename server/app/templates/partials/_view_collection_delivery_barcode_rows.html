@@ -1,0 +1,141 @@
+{% if error_message %}
+<div class="flex items-center justify-center gap-2 px-4 py-5 text-[10px] text-red-500">
+    <span class="material-symbols-outlined text-base">error</span>
+    <span>{{ error_message }}</span>
+</div>
+{% elif not rows %}
+<div class="px-4 py-5 text-center text-[10px] text-gray-400">
+    No matching barcode records found for this location.
+</div>
+{% else %}
+<div class="overflow-x-auto border-y border-blue-100 dark:border-blue-900/40 bg-blue-50/20 dark:bg-blue-950/10">
+    <table aria-label="Barcode details" class="w-full min-w-[1100px] table-fixed border-collapse text-left">
+        <colgroup>
+            <col class="w-[18%]">
+            <col class="w-[9%]">
+            <col class="w-[11%]">
+            <col class="w-[11%]">
+            <col class="w-[7%]">
+            <col class="w-[12%]">
+            <col class="w-[12%]">
+            <col class="w-[13%]">
+            <col class="w-[7%]">
+        </colgroup>
+        <tbody class="divide-y divide-blue-100/70 dark:divide-blue-900/30">
+            {% for item in rows %}
+            {% set row = item.record %}
+            <tr class="delivery-report-row text-[10px] text-gray-700 dark:text-gray-300 hover:bg-blue-50/80 dark:hover:bg-blue-900/20 cursor-pointer focus:outline-none focus:bg-blue-50/80 dark:focus:bg-blue-900/20"
+                role="button" tabindex="0"
+                aria-label="Open timeline for {{ row.barcode_no or 'barcode' }}"
+                data-detail='{{ item.modal_data|tojson }}'>
+                <td class="px-3 py-1.5 pl-12 align-middle">
+                    <div class="font-bold text-[10px] text-gray-900 dark:text-white whitespace-nowrap">
+                        {{ row.collection or row.master_collection or '-' }}
+                    </div>
+                    <div class="font-mono text-[9px] text-primary whitespace-nowrap">
+                        {{ row.barcode_no or '-' }}
+                    </div>
+                </td>
+                <td class="px-3 py-1.5 align-middle">
+                    <div class="font-semibold text-gray-800 dark:text-gray-200 whitespace-nowrap">
+                        {{ row.location or '-' }}
+                    </div>
+                    <div class="text-[9px] uppercase text-gray-400 whitespace-nowrap">
+                        {{ row.branch_type or 'Branch' }}
+                    </div>
+                </td>
+                <td class="px-3 py-1.5 align-middle">
+                    <div class="font-semibold text-gray-800 dark:text-gray-200 whitespace-nowrap">
+                        {{ row.section or '-' }}{% if row.type %} · {{ row.type }}{% endif %}
+                    </div>
+                    <div class="text-[9px] uppercase text-gray-400 whitespace-nowrap">
+                        {{ row.master_collection or row.make or '-' }}
+                        {% if row.weight is not none %} · {{ "{:,.3f}".format(row.weight|float) }} g{% endif %}
+                    </div>
+                </td>
+                <td class="px-3 py-1.5 align-middle">
+                    {% if item.party_to_shop_status == 'completed' %}
+                    <span class="font-bold tabular-nums text-primary">{{ item.party_to_shop_days }}d</span>
+                    {% elif item.party_to_shop_status == 'pending' %}
+                    <span class="font-bold text-amber-600 dark:text-amber-400">Pending</span>
+                    {% elif item.party_to_shop_status == 'invalid' %}
+                    <span class="font-medium text-red-500 dark:text-red-400">Invalid dates</span>
+                    {% else %}
+                    <span class="font-medium text-gray-400">Not started</span>
+                    {% endif %}
+                    <div class="text-[9px] text-gray-400 tabular-nums">Target {{ (item.delivery_target_days + 3 + (row.in_transit_days or 0)) ~ 'd' if item.delivery_target_days is not none and item.delivery_target_days >= 0 and (row.in_transit_days or 0) >= 0 else '—' }}</div>
+                </td>
+                <td class="px-3 py-1.5 align-middle font-bold tabular-nums whitespace-nowrap
+                    {% if item.variance_days is none %}text-gray-400
+                    {% elif item.variance_days > 0 %}text-red-500 dark:text-red-400
+                    {% else %}text-emerald-600 dark:text-emerald-400{% endif %}">
+                    {% if item.variance_days is none %}
+                        -
+                    {% elif item.variance_days > 0 %}
+                        +{{ item.variance_days }}d
+                    {% else %}
+                        {{ item.variance_days }}d
+                    {% endif %}
+                </td>
+                <td class="px-3 py-1.5 align-middle">
+                    <div class="flex items-center gap-3">
+                        <div class="relative h-1.5 flex-1 overflow-hidden rounded bg-gray-100 dark:bg-gray-700">
+                            <div class="absolute inset-y-0 w-px bg-gray-400/70 dark:bg-gray-300/50"
+                                style="left: {{ item.sla_percent }}%"></div>
+                            <div class="h-full rounded {% if item.tat_days is not none %}bg-primary{% else %}bg-gray-300 dark:bg-gray-600{% endif %}"
+                                style="width: {{ item.tat_percent }}%"></div>
+                        </div>
+                        <span class="w-8 text-right font-bold tabular-nums text-gray-700 dark:text-gray-200">
+                            {{ item.tat_days ~ 'd' if item.tat_days is not none else '-' }}
+                        </span>
+                    </div>
+                    <div class="text-[9px] text-gray-400 tabular-nums">Target {{ item.delivery_target_days ~ 'd' if item.delivery_target_days is not none and item.delivery_target_days >= 0 else '—' }}</div>
+                </td>
+                <td class="px-3 py-1.5 align-middle whitespace-nowrap">
+                    {% if item.office_to_shop_status == 'completed' %}
+                    <span class="font-bold tabular-nums text-primary">{{ item.office_to_shop_days }}d</span>
+                    {% elif item.office_to_shop_status == 'pending' %}
+                    <div class="font-bold tabular-nums text-amber-600 dark:text-amber-400">Pending</div>
+                    <div class="text-[9px] tabular-nums text-gray-400">{{ item.office_to_shop_pending_days }}d since office receipt</div>
+                    {% elif item.office_to_shop_status == 'invalid' %}
+                    <span class="font-medium text-red-500 dark:text-red-400">Invalid dates</span>
+                    {% else %}
+                    <span class="font-medium text-gray-400">Not started</span>
+                    {% endif %}
+                    <div class="text-[9px] text-gray-400 tabular-nums">Target {{ row.in_transit_days ~ 'd' if row.in_transit_days is not none and row.in_transit_days >= 0 else '—' }}</div>
+                </td>
+                <td class="px-3 py-1.5 align-middle">
+                    <span class="inline-flex px-1.5 py-0.5 rounded bg-white dark:bg-gray-800 font-bold text-[9.5px] tracking-wide whitespace-nowrap">
+                        {{ row.muziris_inshop_received_date.strftime('%d-%b-%Y') if row.muziris_inshop_received_date else 'Pending' }}
+                    </span>
+                </td>
+                <td class="px-3 py-1.5 align-middle">
+                    <span class="inline-flex px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase tracking-wider whitespace-nowrap {% if item.status_key == 'on_time' %}bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400{% elif item.status_key in ('critical', 'invalid') %}bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400{% elif item.status_key in ('at_risk', 'pending') %}bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400{% else %}bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300{% endif %}">
+                        {{ item.status_label }}
+                    </span>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<div class="flex items-center justify-between px-4 py-2 text-[9px] text-gray-500">
+    <span>
+        {{ ((page - 1) * per_page + 1)|int }}–{{ [page * per_page, total_records]|min|int }}
+        of {{ "{:,.0f}".format(total_records|float) }} barcodes
+    </span>
+    <div class="flex items-center gap-1">
+        <button type="button" data-location-barcode-page="{{ page - 1 }}"
+            {% if page <= 1 %}disabled{% endif %}
+            class="size-6 rounded border border-gray-200 dark:border-gray-700 flex items-center justify-center disabled:opacity-30 hover:border-primary hover:text-primary">
+            <span class="material-symbols-outlined text-sm">chevron_left</span>
+        </button>
+        <span class="px-2 font-semibold">Page {{ page }} of {{ total_pages }}</span>
+        <button type="button" data-location-barcode-page="{{ page + 1 }}"
+            {% if page >= total_pages %}disabled{% endif %}
+            class="size-6 rounded border border-gray-200 dark:border-gray-700 flex items-center justify-center disabled:opacity-30 hover:border-primary hover:text-primary">
+            <span class="material-symbols-outlined text-sm">chevron_right</span>
+        </button>
+    </div>
+</div>
+{% endif %}

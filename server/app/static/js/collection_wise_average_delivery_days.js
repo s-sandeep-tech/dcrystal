@@ -1,6 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
     initDeliveryTimelineModal();
     initCollectionGrouping();
+    initLocationBarcodeGrouping();
     initCollectionSummaryModal();
     initFilters();
     loadReportData();
@@ -45,8 +46,19 @@ let deliveryModalPreviousOverflow = '';
 let collectionSummaryPreviousOverflow = '';
 let collectionSupplierDeliveryController = null;
 const collectionDetailControllers = new Map();
+const locationBarcodeControllers = new Map();
+
+function abortLocationBarcodeRequests(container = null) {
+    locationBarcodeControllers.forEach((controller, toggle) => {
+        if (!container || container.contains(toggle)) {
+            controller.abort();
+            locationBarcodeControllers.delete(toggle);
+        }
+    });
+}
 
 function abortCollectionDetailRequests() {
+    abortLocationBarcodeRequests();
     collectionDetailControllers.forEach(controller => controller.abort());
     collectionDetailControllers.clear();
 }
@@ -61,7 +73,7 @@ function buildCollectionDetailParams(toggle, page) {
         }
     });
 
-    params.set('group_collection', toggle.dataset.collectionName || '');
+    params.set('group_key', toggle.dataset.barcodeGroupKey || toggle.dataset.groupKey);
     params.set('detail_page', String(page));
     params.set('detail_per_page', '25');
     return params;
@@ -73,6 +85,7 @@ async function loadCollectionDetails(toggle, page = 1) {
     const content = detailRow?.querySelector('[data-collection-detail-content]');
     if (!groupId || !content) return;
 
+    abortLocationBarcodeRequests(content);
     collectionDetailControllers.get(groupId)?.abort();
     const controller = new AbortController();
     collectionDetailControllers.set(groupId, controller);
@@ -80,7 +93,7 @@ async function loadCollectionDetails(toggle, page = 1) {
     content.innerHTML = `
         <div class="flex min-h-16 items-center justify-center gap-2 text-[10px] text-gray-400">
             <span class="size-4 rounded-full border-2 border-primary/20 border-t-primary animate-spin"></span>
-            Loading barcode records...
+            Loading location summaries...
         </div>
     `;
 
@@ -95,16 +108,17 @@ async function loadCollectionDetails(toggle, page = 1) {
         const html = await response.text();
         if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
 
+        if (controller.signal.aborted) return;
         content.innerHTML = html;
         content.dataset.loaded = 'true';
         content.dataset.page = String(page);
     } catch (error) {
         if (error.name !== 'AbortError') {
-            console.error('Unable to load collection barcode rows:', error);
+            console.error('Unable to load collection location summaries:', error);
             content.innerHTML = `
                 <div class="flex min-h-16 items-center justify-center gap-2 text-[10px] text-red-500">
                     <span class="material-symbols-outlined text-base">error</span>
-                    Unable to load barcode records.
+                    Unable to load location summaries.
                 </div>
             `;
         }
@@ -148,6 +162,73 @@ function initCollectionGrouping() {
         if (!isExpanded && content.dataset.loaded !== 'true') {
             loadCollectionDetails(toggle, 1);
         }
+    });
+}
+
+async function loadLocationBarcodes(toggle, page = 1) {
+    const summaryRow = toggle.closest('[data-location-summary-row]');
+    const content = summaryRow?.nextElementSibling?.querySelector('[data-location-barcode-content]');
+    if (!content) return;
+
+    locationBarcodeControllers.get(toggle)?.abort();
+    const controller = new AbortController();
+    locationBarcodeControllers.set(toggle, controller);
+    toggle.disabled = true;
+    content.innerHTML = '<div class="px-4 py-5 text-center text-[10px] text-gray-400" role="status">Loading barcode records...</div>';
+    try {
+        const params = buildCollectionDetailParams(toggle, 1);
+        params.delete('detail_page');
+        params.delete('detail_per_page');
+        params.set('barcode_page', String(page));
+        params.set('barcode_per_page', '25');
+        const response = await fetch(
+            `/partial/collection-wise-average-delivery-days/location-barcodes?${params}`,
+            {
+                headers: { 'Authorization': `Bearer ${localStorage.getItem('access_token')}` },
+                signal: controller.signal
+            }
+        );
+        const html = await response.text();
+        if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+        if (controller.signal.aborted) return;
+        content.innerHTML = html;
+        content.dataset.loaded = 'true';
+        content.dataset.page = String(page);
+    } catch (error) {
+        if (error.name !== 'AbortError') {
+            console.error('Unable to load location barcode records:', error);
+            content.innerHTML = '<div class="px-4 py-5 text-center text-[10px] text-red-500" role="alert">Unable to load barcode records. <button type="button" data-location-barcode-page="' + page + '" class="underline">Retry</button></div>';
+        }
+    } finally {
+        if (locationBarcodeControllers.get(toggle) === controller) {
+            locationBarcodeControllers.delete(toggle);
+            toggle.disabled = false;
+        }
+    }
+}
+
+function initLocationBarcodeGrouping() {
+    document.addEventListener('click', event => {
+        const pageButton = event.target.closest('[data-location-barcode-page]');
+        if (pageButton) {
+            if (pageButton.disabled) return;
+            const barcodeRow = pageButton.closest('[data-location-barcode-row]');
+            const toggle = barcodeRow?.previousElementSibling?.querySelector('[data-location-toggle]');
+            const page = Number.parseInt(pageButton.dataset.locationBarcodePage || '1', 10);
+            if (toggle && page > 0) loadLocationBarcodes(toggle, page);
+            return;
+        }
+        const summaryRow = event.target.closest('[data-location-summary-row]');
+        if (!summaryRow) return;
+        const toggle = summaryRow.querySelector('[data-location-toggle]');
+        const detailRow = summaryRow.nextElementSibling;
+        const content = detailRow?.querySelector('[data-location-barcode-content]');
+        if (!toggle || toggle.disabled || !content) return;
+        const isExpanded = toggle.getAttribute('aria-expanded') === 'true';
+        toggle.setAttribute('aria-expanded', String(!isExpanded));
+        detailRow.classList.toggle('hidden', isExpanded);
+        toggle.querySelector('[data-location-toggle-icon]')?.classList.toggle('rotate-90', !isExpanded);
+        if (!isExpanded && content.dataset.loaded !== 'true') loadLocationBarcodes(toggle, 1);
     });
 }
 
