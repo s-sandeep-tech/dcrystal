@@ -13,7 +13,7 @@
 {% else %}
 <table class="w-full min-w-[1350px] text-left text-[11px] border-collapse">
     <thead class="sticky top-0 bg-gray-100 dark:bg-gray-800">
-        <tr>{% for title in ['Barcode', 'Branch', 'Delivery RO', 'Invoice RO', 'Division / Group', 'Classification', 'Make / Collection', 'Section / Type', 'Purity', 'Gross Wt.', 'Muziris Barcode'] %}
+        <tr>{% for title in ['Barcode', 'Delivery RO', 'Invoice RO', 'Division / Group', 'Classification', 'Make / Collection', 'Section / Type', 'Purity', 'Gross Wt.', 'Muziris Barcode'] %}
             <th scope="col" class="px-3 py-2 whitespace-nowrap">{{ title }}</th>
         {% endfor %}</tr>
     </thead>
@@ -21,7 +21,6 @@
         {% for row in rows %}
         <tr class="hover:bg-blue-50/50 dark:hover:bg-blue-900/10">
             <td class="px-3 py-2 font-mono whitespace-nowrap">{{ row.barcode_no or '—' }}</td>
-            <td class="px-3 py-2">{{ row.branch_name or '—' }}</td>
             <td class="px-3 py-2">{{ row.delivery_ro_name or '—' }}</td>
             <td class="px-3 py-2">{{ row.invoice_ro_name or '—' }}</td>
             <td class="px-3 py-2">{{ row.division or '—' }}<div class="text-gray-500">{{ row.group or '—' }}</div></td>
