@@ -49,9 +49,10 @@
     <td class="px-2 py-0.5 border border-gray-300 text-right">{{ "{:,.0f}".format(prov_pcs) }}</td>
     {% endif %}
     <td class="px-2 py-0.5 border border-gray-300 text-right">{{ "{:,.3f}".format(prov_gr_wt) if prov_gr_wt is not none else '0' }}</td>
+    <td class="px-2 py-0.5 border border-gray-300 text-right">{{ "{:,.3f}".format(in_shop_wt) if in_shop_wt is not none else '0' }}</td>
     <td class="px-2 py-0.5 border border-gray-300 text-right">
         <span class="inline-flex items-center justify-end gap-1">
-            <span>{{ "{:,.3f}".format(in_shop_wt) if in_shop_wt is not none else '0' }}</span>
+            <span>{{ "{:,.3f}".format(in_transit_wt) if in_transit_wt is not none else '0' }}</span>
             {% if movement_branch_id %}
             <button type="button" data-stock-movement data-branch-id="{{ movement_branch_id }}" data-location="{{ label }}"
                 onclick="event.stopPropagation(); openStockMovementModal(this)" class="inline-flex text-primary hover:text-blue-700 p-0.5 rounded focus:ring-2 focus:ring-primary/30"
@@ -61,7 +62,6 @@
             {% endif %}
         </span>
     </td>
-    <td class="px-2 py-0.5 border border-gray-300 text-right">{{ "{:,.3f}".format(in_transit_wt) if in_transit_wt is not none else '0' }}</td>
     <td class="px-2 py-0.5 border border-gray-300 text-right {% if short_excess_wt < 0 %}text-red-500 font-bold{% elif short_excess_wt > 0 %}text-green-600{% endif %}">
         {{ "{:,.3f}".format(short_excess_wt) if short_excess_wt is not none else '0' }}
     </td>

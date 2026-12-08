@@ -39,7 +39,7 @@ class SectionProvisionTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             sql, params = database.session.execute.call_args.args
             self.assertEqual(params['bh_emp_code'], '123')
-            self.assertIn('loc_phys_stock_status_partial_v4_movement', redis.setex.call_args.args[0])
+            self.assertIn('loc_phys_stock_status_partial_v5_transit_movement', redis.setex.call_args.args[0])
             return response.get_data(as_text=True), str(sql), params
 
     def test_location_in_shop_icon_uses_resolved_branch_id(self):

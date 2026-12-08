@@ -314,7 +314,7 @@ def get_location_physical_stock_status_partial():
 
         # Redis Caching Logic
         snapshot_date = db.session.query(func.max(ProvisionStockRawSnapshot.snapshot_date)).scalar()
-        cache_key = generate_cache_key("loc_phys_stock_status_partial_v4_movement", snapshot_date,
+        cache_key = generate_cache_key("loc_phys_stock_status_partial_v5_transit_movement", snapshot_date,
                                        snapshot_version=snapshot_date.isoformat() if snapshot_date else 'empty', **params)
         
         cached_html = redis_client.get(cache_key)
