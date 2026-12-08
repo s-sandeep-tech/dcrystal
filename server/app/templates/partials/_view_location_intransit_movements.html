@@ -1,0 +1,47 @@
+{% if error_message %}
+<div class="px-5 py-8 text-center text-xs text-red-500" role="alert">{{ error_message }}
+    <button type="button" data-movement-retry class="ml-2 underline">Retry</button>
+</div>
+{% else %}
+<div class="flex shrink-0 justify-between gap-4 px-5 py-3 text-xs font-semibold border-b dark:border-gray-700">
+    <span>{{ "{:,.0f}".format(totals.total_records) }} matching records</span>
+    <span>Total Gross Wt.: {{ "{:,.3f}".format(totals.total_gross_wt) }}</span>
+</div>
+<div class="min-h-0 flex-1 overflow-auto">
+{% if not rows %}
+<div class="px-5 py-8 text-center text-xs text-gray-500">No matching in-transit stock movements found.</div>
+{% else %}
+<table class="w-full min-w-[1350px] text-left text-[11px] border-collapse">
+    <thead class="sticky top-0 bg-gray-100 dark:bg-gray-800">
+        <tr>{% for title in ['Barcode', 'Branch', 'Delivery RO', 'Invoice RO', 'Division / Group', 'Classification', 'Make / Collection', 'Section / Type', 'Purity', 'Gross Wt.', 'Muziris Barcode'] %}
+            <th scope="col" class="px-3 py-2 whitespace-nowrap">{{ title }}</th>
+        {% endfor %}</tr>
+    </thead>
+    <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+        {% for row in rows %}
+        <tr class="hover:bg-blue-50/50 dark:hover:bg-blue-900/10">
+            <td class="px-3 py-2 font-mono whitespace-nowrap">{{ row.barcode_no or '—' }}</td>
+            <td class="px-3 py-2">{{ row.branch_name or '—' }}</td>
+            <td class="px-3 py-2">{{ row.delivery_ro_name or '—' }}</td>
+            <td class="px-3 py-2">{{ row.invoice_ro_name or '—' }}</td>
+            <td class="px-3 py-2">{{ row.division or '—' }}<div class="text-gray-500">{{ row.group or '—' }}</div></td>
+            <td class="px-3 py-2">{{ row.classification or '—' }}<div class="text-gray-500">{{ row.sub_classification or '—' }}</div></td>
+            <td class="px-3 py-2">{{ row.make or '—' }}<div class="text-gray-500">{{ row.master_collection or '—' }} / {{ row.collection or '—' }}</div></td>
+            <td class="px-3 py-2">{{ row.section or '—' }}<div class="text-gray-500">{{ row.type or '—' }}</div></td>
+            <td class="px-3 py-2 tabular-nums">{{ row.purity if row.purity is not none else '—' }}</td>
+            <td class="px-3 py-2 tabular-nums text-right">{{ "{:,.3f}".format(row.gross_wt) if row.gross_wt is not none else '—' }}</td>
+            <td class="px-3 py-2">{{ 'Yes' if row.is_muziris_barcode is sameas true else ('No' if row.is_muziris_barcode is sameas false else 'Unknown') }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+</div>
+<div class="flex shrink-0 items-center justify-between gap-3 px-5 py-3 border-t dark:border-gray-700 text-xs">
+    <span>Page {{ page }} of {{ total_pages }}</span>
+    <div class="flex gap-2">
+        <button type="button" data-movement-page="{{ page - 1 }}" {% if page <= 1 %}disabled{% endif %} class="px-3 py-1 rounded border disabled:opacity-30">Previous</button>
+        <button type="button" data-movement-page="{{ page + 1 }}" {% if page >= total_pages %}disabled{% endif %} class="px-3 py-1 rounded border disabled:opacity-30">Next</button>
+    </div>
+</div>
+{% endif %}

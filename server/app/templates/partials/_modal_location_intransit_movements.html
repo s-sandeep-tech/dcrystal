@@ -1,0 +1,22 @@
+<dialog id="stockMovementModal" aria-labelledby="stockMovementTitle"
+    class="w-[96vw] max-w-[1500px] h-[90vh] max-h-[90vh] overflow-hidden p-0 rounded-xl shadow-2xl bg-white text-gray-800 dark:bg-gray-900 dark:text-gray-200 backdrop:bg-gray-900/60"
+    style="height: 90dvh; max-height: 90dvh;">
+    <div class="flex h-full min-h-0 flex-col">
+        <div class="shrink-0 px-5 py-4 border-b dark:border-gray-700">
+            <div class="flex flex-wrap items-center gap-3">
+                <h2 id="stockMovementTitle" class="min-w-0 flex-1 font-bold text-base">In-transit Stock Movement</h2>
+                <form id="stockMovementSearchForm" class="order-last flex w-full flex-wrap items-center gap-2 sm:order-none sm:w-auto">
+                    <label for="stockMovementSearch" class="text-xs font-semibold">Barcode</label>
+                    <input id="stockMovementSearch" type="search" maxlength="200" placeholder="Search barcode" class="min-w-0 w-40 flex-1 border rounded px-3 py-1.5 text-xs bg-transparent dark:border-gray-600 sm:flex-none">
+                    <button type="submit" class="rounded bg-primary text-white px-3 py-1.5 text-xs font-semibold">Search</button>
+                </form>
+                <button type="button" onclick="closeStockMovementModal()" aria-label="Close in-transit stock movements" class="shrink-0 p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-800"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+            </div>
+            <div class="mt-1 flex items-center gap-3 overflow-x-auto whitespace-nowrap text-gray-500">
+                <p id="stockMovementBranch" class="shrink-0 text-xs"></p>
+                <p class="text-[11px]">Gross weight reflects matching in-transit movements and may differ from In Shop Wt.</p>
+            </div>
+        </div>
+        <div id="stockMovementContent" class="flex min-h-0 flex-1 flex-col overflow-hidden" aria-live="polite"></div>
+    </div>
+</dialog>

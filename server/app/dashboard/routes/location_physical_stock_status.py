@@ -314,7 +314,7 @@ def get_location_physical_stock_status_partial():
 
         # Redis Caching Logic
         snapshot_date = db.session.query(func.max(ProvisionStockRawSnapshot.snapshot_date)).scalar()
-        cache_key = generate_cache_key("loc_phys_stock_status_partial_v3_section_provision", snapshot_date,
+        cache_key = generate_cache_key("loc_phys_stock_status_partial_v4_movement", snapshot_date,
                                        snapshot_version=snapshot_date.isoformat() if snapshot_date else 'empty', **params)
         
         cached_html = redis_client.get(cache_key)
@@ -801,7 +801,12 @@ SELECT
     short_excess_wt,
     percent,
     section_sort,
-    row_sort
+    row_sort,
+    CASE WHEN report_section = 'Location Summary' THEN (
+        SELECT MIN(b.branch_id) FROM base AS b
+        WHERE b.location = combined_report.location
+        HAVING COUNT(DISTINCT b.branch_id) = 1
+    ) END AS movement_branch_id
 FROM combined_report
 ORDER BY
     location,
@@ -1859,3 +1864,141 @@ def queue_location_physical_stock_status_export():
     except Exception as e:
         logger.error(f"Failed to queue location_physical_stock_status export: {str(e)}")
         return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+MOVEMENT_ID_FIELDS = (
+    'division_id', 'group_id', 'purity_id', 'classification_id',
+    'sub_classification_id', 'make_id', 'master_collection_id', 'collection_id',
+    'section_id', 'sub_section_id', 'type_id', 'gender_id', 'wide_range_id',
+    'screw_type_id', 'size_id',
+)
+MOVEMENT_TEXT_FIELDS = (
+    'division', 'group', 'classification', 'sub_classification', 'make',
+    'master_collection', 'collection', 'section', 'sub_section', 'type',
+    'gender', 'wide_range', 'screw_type', 'size_label',
+)
+
+
+def movement_branch_scope(branch_id, args, roles, user_id):
+    """Use server-side grants and branch metadata before touching the source DB."""
+    stock = ProvisionStockRawSnapshot
+    query = stock.query.filter(stock.branch_id == branch_id)
+    query = apply_franchise_india_branch_filter(query, roles)
+    for name, column in [('location', stock.location), ('state', stock.state),
+                         ('branch_type', stock.branch_type), ('branch_status', stock.branch_status),
+                         ('business_head', stock.business_head_name)]:
+        values = [v.strip() for v in args.get(name, '').split(',') if v.strip()]
+        if values:
+            query = query.filter(column.in_(values))
+    if not {'ADMIN', 'MANAGER_2', 'MANAGER-BIC', 'TSK_DIRECTOR'}.intersection(roles):
+        if 'BUSINESS_HEAD' in roles:
+            if not user_id:
+                return None
+            query = query.filter(stock.business_head_emp_code == str(user_id))
+        elif 'SHOWROOM_MANAGER' in roles:
+            try:
+                employee = int(user_id)
+            except (TypeError, ValueError):
+                return None
+            query = query.filter(stock.branch_id.in_(
+                db.session.query(BranchAuthoritySnapshot.branch_id).filter(
+                    BranchAuthoritySnapshot.emp_code == employee)))
+    return query
+
+
+def movement_source_filters(branch_id, args, stock_scope):
+    from decimal import Decimal, InvalidOperation
+    clauses = ['s.branch_id = %(branch_id)s']
+    params = {'branch_id': branch_id}
+    for field in (*MOVEMENT_TEXT_FIELDS, *MOVEMENT_ID_FIELDS, 'purity'):
+        values = [v.strip() for v in args.get(field, '').split(',') if v.strip()]
+        if not values:
+            continue
+        try:
+            if field in MOVEMENT_ID_FIELDS:
+                values = [int(v) for v in values]
+            elif field == 'purity':
+                values = [Decimal(v) for v in values]
+                if any(not v.is_finite() for v in values):
+                    raise ValueError('Invalid purity.')
+        except (ValueError, InvalidOperation) as exc:
+            raise ValueError('Invalid product filter.') from exc
+        if field == 'division':
+            clauses.append('UPPER(s."division") = ANY(%(division)s)')
+            values = [v.upper() for v in values]
+        else:
+            clauses.append(f's."{field}" = ANY(%({field})s)')
+        params[field] = values
+    search = args.get('search', '').strip()
+    if search:
+        clauses.append("s.barcode_no ILIKE %(search)s ESCAPE '!' ")
+        params['search'] = '%' + search.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
+    # These filters exist only in the snapshot. Match full product identities
+    # without joining snapshot rows and multiplying source barcode records.
+    for name, column in [('prov_type', ProvisionStockRawSnapshot.prov_type),
+                         ('provision_mode', ProvisionStockRawSnapshot.provision_mode_filter)]:
+        values = [v.strip() for v in args.get(name, '').split(',') if v.strip()]
+        if values:
+            stock_scope = stock_scope.filter(column.in_(values))
+    if args.get('prov_type') or args.get('provision_mode'):
+        identities = stock_scope.with_entities(*(
+            getattr(ProvisionStockRawSnapshot, field) for field in MOVEMENT_ID_FIELDS)).distinct().all()
+        params['stock_scope'] = json.dumps([dict(zip(MOVEMENT_ID_FIELDS, row)) for row in identities])
+        columns = ', '.join(f'"{field}" bigint' for field in MOVEMENT_ID_FIELDS)
+        match = ' AND '.join(f'p."{field}" IS NOT DISTINCT FROM s."{field}"' for field in MOVEMENT_ID_FIELDS)
+        clauses.append(f'EXISTS (SELECT 1 FROM jsonb_to_recordset(%(stock_scope)s::jsonb) AS p({columns}) WHERE {match})')
+    return ' AND '.join(clauses), params
+
+
+@dashboard_bp.route('/api/location-physical-stock-status/intransit-movements')
+@require_report_access('/location-physical-stock-status')
+def get_location_intransit_movements():
+    from app.models.auth import User
+    from app.utils.access_policy import effective_roles
+    actor = db.session.get(User, int(get_jwt_identity()))
+    return _get_location_intransit_movements(effective_roles(actor), actor.user_id)
+
+
+def _get_location_intransit_movements(roles, user_id):
+    from psycopg2.extras import RealDictCursor
+    template = 'partials/_view_location_intransit_movements.html'
+    connection = None
+    try:
+        branch_id = request.args.get('branch_id', type=int)
+        if branch_id is None or branch_id <= 0:
+            return render_template(template, error_message='A valid branch ID is required.'), 400
+        scope = movement_branch_scope(branch_id, request.args, roles, user_id)
+        branch = scope.with_entities(ProvisionStockRawSnapshot.location).first() if scope is not None else None
+        if branch is None:
+            return render_template(template, error_message='This branch is unavailable for the current access and filters.'), 403
+        try:
+            where, params = movement_source_filters(branch_id, request.args, scope)
+        except ValueError:
+            return render_template(template, error_message='Invalid product filter.'), 400
+        page = max(request.args.get('page', 1, type=int), 1)
+        per_page = 50
+        connection = get_external_db_connection()
+        connection.set_session(readonly=True, isolation_level='REPEATABLE READ')
+        with connection.cursor(cursor_factory=RealDictCursor) as cursor:
+            cursor.execute("SET LOCAL statement_timeout = '20s'")
+            cursor.execute(f'SELECT COUNT(*) AS total_records, COALESCE(SUM(s.gross_wt), 0) AS total_gross_wt '
+                           f'FROM ext_view.vw_intransit_stock_movement AS s WHERE {where}', params)
+            totals = dict(cursor.fetchone())
+            total_pages = max((totals['total_records'] + per_page - 1) // per_page, 1)
+            page = min(page, total_pages)
+            params.update(limit=per_page, offset=(page - 1) * per_page)
+            cursor.execute(f'SELECT s.* FROM ext_view.vw_intransit_stock_movement AS s WHERE {where} '
+                           'ORDER BY s.barcode_no NULLS LAST, s.item_definition_id NULLS LAST, '
+                           's.delivery_ro_id NULLS LAST, s.invoice_ro_id NULLS LAST, '
+                           's.gross_wt NULLS LAST, s.is_muziris_barcode NULLS LAST '
+                           'LIMIT %(limit)s OFFSET %(offset)s', params)
+            rows = [dict(row) for row in cursor.fetchall()]
+        return render_template(template, rows=rows, totals=totals, page=page,
+                               per_page=per_page, total_pages=total_pages)
+    except Exception:
+        db.session.rollback()
+        logger.exception('Unable to load in-transit stock movements')
+        return render_template(template, error_message='Unable to load in-transit stock movements. Please retry.'), 503
+    finally:
+        if connection is not None:
+            connection.close()

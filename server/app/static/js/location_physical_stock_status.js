@@ -365,6 +365,7 @@ async function loadOptions(throwOnError = false) {
 }
 
 async function loadReport(throwOnError = false) {
+    window.closeStockMovementModal?.();
     const requestId = ++reportRequestId;
     const tableArea = document.getElementById('view-location-physical-stock-status');
     const mainContainer = document.getElementById('table-area');

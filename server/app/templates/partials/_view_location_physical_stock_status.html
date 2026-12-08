@@ -1,6 +1,6 @@
 {# Macro Definitions #}
 
-{% macro render_row(label, prov_gr_wt, in_shop_wt, ordered_wt, in_transit_wt, short_excess_wt, percent, prov_pcs=none, is_grand_total=false, is_category=false, indent=false, is_parent=1, classification=none, collection=none, section_detail=none, sr_no=none, show_drilldown=false, section_provision=none) %}
+{% macro render_row(label, prov_gr_wt, in_shop_wt, ordered_wt, in_transit_wt, short_excess_wt, percent, prov_pcs=none, is_grand_total=false, is_category=false, indent=false, is_parent=1, classification=none, collection=none, section_detail=none, sr_no=none, show_drilldown=false, section_provision=none, movement_branch_id=none) %}
 <tr class="{% if is_grand_total %}bg-[#d6d6d6] dark:bg-gray-700 font-bold{% elif is_category %}bg-[#e3f2fd] dark:bg-blue-900/30 font-bold{% else %}bg-white dark:bg-gray-800{% endif %} {% if is_parent == 1 and (classification or collection or section_detail or section_provision is not none) %}cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/50 parent-row{% elif is_parent == 0 %}child-row hidden{% endif %}"
     {% if section_provision is not none %}data-section-provision="{{ section_provision|forceescape }}"{% endif %}
     {% if is_parent == 1 and section_provision is not none %}onclick="toggleSectionProvisionTypes(this)"{% endif %}
@@ -49,7 +49,18 @@
     <td class="px-2 py-0.5 border border-gray-300 text-right">{{ "{:,.0f}".format(prov_pcs) }}</td>
     {% endif %}
     <td class="px-2 py-0.5 border border-gray-300 text-right">{{ "{:,.3f}".format(prov_gr_wt) if prov_gr_wt is not none else '0' }}</td>
-    <td class="px-2 py-0.5 border border-gray-300 text-right">{{ "{:,.3f}".format(in_shop_wt) if in_shop_wt is not none else '0' }}</td>
+    <td class="px-2 py-0.5 border border-gray-300 text-right">
+        <span class="inline-flex items-center justify-end gap-1">
+            <span>{{ "{:,.3f}".format(in_shop_wt) if in_shop_wt is not none else '0' }}</span>
+            {% if movement_branch_id %}
+            <button type="button" data-stock-movement data-branch-id="{{ movement_branch_id }}" data-location="{{ label }}"
+                onclick="event.stopPropagation(); openStockMovementModal(this)" class="inline-flex text-primary hover:text-blue-700 p-0.5 rounded focus:ring-2 focus:ring-primary/30"
+                title="View in-transit stock movements" aria-label="View in-transit stock movements for {{ label }}">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">local_shipping</span>
+            </button>
+            {% endif %}
+        </span>
+    </td>
     <td class="px-2 py-0.5 border border-gray-300 text-right">{{ "{:,.3f}".format(in_transit_wt) if in_transit_wt is not none else '0' }}</td>
     <td class="px-2 py-0.5 border border-gray-300 text-right {% if short_excess_wt < 0 %}text-red-500 font-bold{% elif short_excess_wt > 0 %}text-green-600{% endif %}">
         {{ "{:,.3f}".format(short_excess_wt) if short_excess_wt is not none else '0' }}
@@ -229,7 +240,8 @@
                                  section_detail=(row.sec_name if title != 'Section Details – Pro. Type' else none),
                                  section_provision=(row.sec_name|tojson if title == 'Section Details – Pro. Type' else none),
                                  sr_no=(totals.sr if show_sr_no else none),
-                                 show_drilldown=show_drilldown) }}
+                                 show_drilldown=show_drilldown,
+                                 movement_branch_id=(row.movement_branch_id if title == 'Location Summary' and row.movement_branch_id is defined else none)) }}
                 {% endif %}
             {% endfor %}
             {% if not totals.has_grand and rows|length > 0 %}

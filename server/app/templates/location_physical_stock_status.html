@@ -132,6 +132,8 @@
     </div>
 </main>
 
+{% include 'partials/_modal_location_intransit_movements.html' %}
+
 <!-- Drill-down Modal -->
 <div id="drillDownModal" class="fixed inset-0 z-[100] hidden overflow-hidden">
     <!-- Backdrop with blur -->
@@ -487,5 +489,6 @@
 <script src="{{ url_for('static', filename='js/custom.multiselect.js') }}"></script>
 <script src="{{ url_for('static', filename='js/header_filter.js') }}"></script>
 <script src="{{ url_for('static', filename='js/physical_stock_design_preview.js', v='20261127') }}"></script>
-<script src="{{ url_for('static', filename='js/location_physical_stock_status.js', v='20261127-design-preview') }}"></script>
+<script src="{{ url_for('static', filename='js/location_physical_stock_status.js', v='20261208-movement') }}"></script>
+<script src="{{ url_for('static', filename='js/location_intransit_movements.js', v='20261208-1') }}"></script>
 {% endblock %}

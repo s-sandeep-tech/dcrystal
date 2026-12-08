@@ -39,8 +39,16 @@ class SectionProvisionTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             sql, params = database.session.execute.call_args.args
             self.assertEqual(params['bh_emp_code'], '123')
-            self.assertIn('loc_phys_stock_status_partial_v3_section_provision', redis.setex.call_args.args[0])
+            self.assertIn('loc_phys_stock_status_partial_v4_movement', redis.setex.call_args.args[0])
             return response.get_data(as_text=True), str(sql), params
+
+    def test_location_in_shop_icon_uses_resolved_branch_id(self):
+        row = stock_row('Allowed', 1, 10, title='Location Summary')
+        row.update(location='Allowed', movement_branch_id=10)
+        html, sql, _ = self.render_report([row])
+        self.assertIn('data-branch-id="10"', html)
+        self.assertIn('View in-transit stock movements', html)
+        self.assertIn('HAVING COUNT(DISTINCT b.branch_id) = 1', sql)
 
     def test_sorting_total_filters_and_existing_table(self):
         rows = [stock_row('BANGLE', 1, 30), stock_row('Regular', 0, 20),
