@@ -45,6 +45,7 @@ let locationMultiSelect = null;
 let stateMultiSelect = null;
 let locationRoMultiSelect = null;
 let searchTimeout = null;
+let reportRequestController = null;
 let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let deliveryModalPreviousOverflow = '';
 let collectionSummaryPreviousOverflow = '';
@@ -1165,7 +1166,11 @@ async function loadReportData() {
     const container = document.getElementById('view-collection-wise-average-delivery-days');
     const progressBar = document.getElementById('report-progress');
 
+    reportRequestController?.abort();
+    const controller = new AbortController();
+    reportRequestController = controller;
     abortCollectionDetailRequests();
+    container?.setAttribute('aria-busy', 'true');
     if (progressBar) progressBar.classList.remove('hidden');
 
     try {
@@ -1177,15 +1182,18 @@ async function loadReportData() {
         });
 
         const response = await fetch(`/partial/collection-wise-average-delivery-days?${params.toString()}`, {
+            signal: controller.signal,
             headers: { 'Authorization': `Bearer ${localStorage.getItem('access_token')}` }
         });
 
         const html = await response.text();
+        if (controller.signal.aborted) return;
         if (container) {
             container.innerHTML = html;
             updateHeaderPagination();
         }
     } catch (err) {
+        if (controller.signal.aborted) return;
         console.error('Error loading report data:', err);
         if (container) {
             container.innerHTML = `
@@ -1196,7 +1204,11 @@ async function loadReportData() {
             `;
         }
     } finally {
-        if (progressBar) progressBar.classList.add('hidden');
+        if (reportRequestController === controller) {
+            if (progressBar) progressBar.classList.add('hidden');
+            container?.setAttribute('aria-busy', 'false');
+            reportRequestController = null;
+        }
     }
 }
 

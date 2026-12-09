@@ -84,7 +84,7 @@
     <!-- Table Container -->
     <div id="table-area" class="flex-1 overflow-auto relative">
         <!-- Progress Bar -->
-        <div id="report-progress" class="absolute top-0 left-0 right-0 h-0.5 bg-primary/20 overflow-hidden hidden z-10">
+        <div id="report-progress" role="progressbar" aria-label="Loading report" class="sticky top-0 left-0 right-0 h-0.5 bg-primary/20 overflow-hidden hidden z-30">
             <div class="h-full bg-primary w-1/3 animate-[progress_1s_ease-in-out_infinite]"></div>
         </div>
         <style>
@@ -245,5 +245,5 @@
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/custom.multiselect.js') }}"></script>
 <script src="{{ url_for('static', filename='js/header_filter.js') }}"></script>
-<script src="{{ url_for('static', filename='js/collection_wise_average_delivery_days.js', v='20261209-geography-multiselect') }}"></script>
+<script src="{{ url_for('static', filename='js/collection_wise_average_delivery_days.js', v='20261209-filter-loader') }}"></script>
 {% endblock %}
