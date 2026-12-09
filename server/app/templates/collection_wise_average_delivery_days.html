@@ -137,19 +137,9 @@
                 </div>
             </div>
 
-            <div class="space-y-1.5">
-                <label for="filter-state" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">State</label>
-                <select id="filter-state" class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
-                    <option value="">All States</option>
-                </select>
-            </div>
+            <div id="filter-state-container"></div>
 
-            <div class="space-y-1.5">
-                <label for="filter-location-ro" class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Location RO</label>
-                <select id="filter-location-ro" class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-2">
-                    <option value="">All Location ROs</option>
-                </select>
-            </div>
+            <div id="filter-location-ro-container"></div>
 
             <!-- Order Period -->
             <div class="space-y-1.5">
@@ -255,5 +245,5 @@
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/custom.multiselect.js') }}"></script>
 <script src="{{ url_for('static', filename='js/header_filter.js') }}"></script>
-<script src="{{ url_for('static', filename='js/collection_wise_average_delivery_days.js', v='20261209-geography') }}"></script>
+<script src="{{ url_for('static', filename='js/collection_wise_average_delivery_days.js', v='20261209-geography-multiselect') }}"></script>
 {% endblock %}

@@ -42,6 +42,8 @@ let filterValues = {
 };
 
 let locationMultiSelect = null;
+let stateMultiSelect = null;
+let locationRoMultiSelect = null;
 let searchTimeout = null;
 let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let deliveryModalPreviousOverflow = '';
@@ -990,8 +992,22 @@ async function initFilters() {
         populateSelect('filter-master-collection', options.master_collections || []);
         populateSelect('filter-collection', options.collections || []);
         populateSelect('filter-section', options.sections || []);
-        populateSelect('filter-state', options.states || []);
-        populateSelect('filter-location-ro', options.location_ros || []);
+        if (typeof CustomMultiSelect !== 'undefined') {
+            stateMultiSelect = new CustomMultiSelect({
+                containerId: 'filter-state-container',
+                label: 'State',
+                defaultText: 'All States',
+                options: (options.states || []).map(value => ({ value, label: value })),
+                onChange: selected => { filterValues.state = selected.join(','); }
+            });
+            locationRoMultiSelect = new CustomMultiSelect({
+                containerId: 'filter-location-ro-container',
+                label: 'Location RO',
+                defaultText: 'All Location ROs',
+                options: (options.location_ros || []).map(value => ({ value, label: value })),
+                onChange: selected => { filterValues.location_ro = selected.join(','); }
+            });
+        }
         populateSelect('filter-branch-type', options.branch_types || []);
         populateSelect('filter-order-period', options.order_periods || []);
         populateSelect('filter-order-request-type', options.order_request_types || []);
@@ -1012,8 +1028,8 @@ function populateSelect(elementId, items) {
 }
 
 function collectFilterValues() {
-    filterValues.state = document.getElementById('filter-state')?.value || '';
-    filterValues.location_ro = document.getElementById('filter-location-ro')?.value || '';
+    filterValues.state = stateMultiSelect?.getValues().join(',') || '';
+    filterValues.location_ro = locationRoMultiSelect?.getValues().join(',') || '';
     filterValues.group = document.getElementById('filter-group')?.value || '';
     filterValues.purity = document.getElementById('filter-purity')?.value || '';
     filterValues.classification = document.getElementById('filter-classification')?.value || '';
@@ -1066,7 +1082,10 @@ function resetFilters() {
         locationMultiSelect.reset();
     }
 
-    ['filter-state', 'filter-location-ro', 'filter-group', 'filter-purity', 'filter-classification', 'filter-make', 'filter-master-collection', 'filter-collection', 'filter-section', 'filter-branch-type', 'filter-order-period', 'filter-order-request-type'].forEach(id => {
+    stateMultiSelect?.reset();
+    locationRoMultiSelect?.reset();
+
+    ['filter-group', 'filter-purity', 'filter-classification', 'filter-make', 'filter-master-collection', 'filter-collection', 'filter-section', 'filter-branch-type', 'filter-order-period', 'filter-order-request-type'].forEach(id => {
         const select = document.getElementById(id);
         if (select) select.value = '';
     });
