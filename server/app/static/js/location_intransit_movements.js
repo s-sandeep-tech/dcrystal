@@ -21,6 +21,8 @@
         const current = new AbortController();
         controller = current;
         const content = document.getElementById('stockMovementContent');
+        const summary = document.getElementById('stockMovementSummary');
+        summary.innerHTML = '';
         content.innerHTML = '<div class="flex items-center justify-center gap-2 px-5 py-8 text-xs text-gray-500" role="status"><span class="size-4 shrink-0 rounded-full border-2 border-gray-200 border-t-primary animate-spin" aria-hidden="true"></span><span>Loading in-transit stock movements…</span></div>';
         const timeout = window.setTimeout(() => current.abort(), 30000);
         try {
@@ -35,6 +37,9 @@
                 throw new Error('Unable to load movements');
             }
             content.innerHTML = html;
+            const loadedSummary = content.querySelector('[data-movement-summary]');
+            summary.innerHTML = loadedSummary?.innerHTML || '';
+            loadedSummary?.remove();
         } catch (error) {
             if (controller !== current || !modal().open) return;
             content.innerHTML = '<div class="px-5 py-8 text-center text-xs text-red-500" role="alert">Unable to load in-transit stock movements. <button type="button" data-movement-retry class="underline">Retry</button></div>';

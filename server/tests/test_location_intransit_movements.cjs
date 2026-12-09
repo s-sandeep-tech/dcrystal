@@ -5,10 +5,11 @@ const path = require('node:path');
 const requests = [];
 const elements = new Map();
 for (const id of ['stockMovementModal', 'stockMovementSearch', 'stockMovementBranch',
-                   'stockMovementContent', 'stockMovementSearchForm']) {
+                   'stockMovementContent', 'stockMovementSearchForm', 'stockMovementSummary']) {
     elements.set(id, {
         open: false, value: '', innerHTML: '', textContent: '', handlers: {},
         addEventListener(type, fn) { this.handlers[type] = fn; },
+        querySelector() { return null; },
         showModal() { this.open = true; },
         close() { this.open = false; this.handlers.close?.(); }
     });

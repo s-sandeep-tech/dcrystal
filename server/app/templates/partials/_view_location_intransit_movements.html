@@ -3,7 +3,7 @@
     <button type="button" data-movement-retry class="ml-2 underline">Retry</button>
 </div>
 {% else %}
-<div class="flex shrink-0 justify-between gap-4 px-5 py-3 text-xs font-semibold border-b dark:border-gray-700">
+<div data-movement-summary hidden>
     <span>{{ "{:,.0f}".format(totals.total_records) }} matching records</span>
     <span>Total Gross Wt.: {{ "{:,.3f}".format(totals.total_gross_wt) }}</span>
 </div>

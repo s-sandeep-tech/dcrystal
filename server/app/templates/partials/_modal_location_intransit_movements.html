@@ -12,9 +12,12 @@
                 </form>
                 <button type="button" onclick="closeStockMovementModal()" aria-label="Close in-transit stock movements" class="shrink-0 p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-800"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
             </div>
-            <div class="mt-1 flex items-center gap-3 overflow-x-auto whitespace-nowrap text-gray-500">
-                <p id="stockMovementBranch" class="shrink-0 text-xs"></p>
-                <p class="text-[11px]">Gross weight reflects matching in-transit movements and may differ from In Shop Wt.</p>
+            <div class="mt-1 flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-gray-500">
+                    <p id="stockMovementBranch" class="shrink-0 text-xs"></p>
+                    <p class="text-[11px]">Gross weight reflects matching in-transit movements and may differ from In Shop Wt.</p>
+                </div>
+                <div id="stockMovementSummary" class="ml-auto flex flex-wrap items-center justify-end gap-x-5 gap-y-1 text-xs font-semibold" aria-live="polite"></div>
             </div>
         </div>
         <div id="stockMovementContent" class="flex min-h-0 flex-1 flex-col overflow-hidden" aria-live="polite"></div>
