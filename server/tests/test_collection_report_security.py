@@ -92,6 +92,23 @@ class CollectionSecurityTests(unittest.TestCase):
             session['roles'] = ['ADMIN']
             self.assertEqual(apply_owner_visibility_filter(Snapshot.query).count(), 2)
 
+    def test_geography_filters_intersect_and_options_respect_owner_scope(self):
+        first = db.session.get(Snapshot, 1)
+        first.state, first.location_ro = 'Tamil Nadu', 'Chennai RO'
+        second = db.session.get(Snapshot, 2)
+        second.state, second.location_ro = 'Kerala', 'Kochi RO'
+        db.session.commit()
+        with self.app.test_request_context('/'):
+            session.update(user_id='EMP001', roles=['ADMIN'])
+            self.assertEqual([r.id for r in build_snapshot_query({'state': 'Tamil Nadu'})], [1])
+            self.assertEqual([r.id for r in build_snapshot_query({'location_ro': 'Kochi RO'})], [2])
+            self.assertEqual(build_snapshot_query({'state': 'Tamil Nadu', 'location_ro': 'Kochi RO'}).count(), 0)
+            self.assertEqual(build_snapshot_query({'state': 'Tamil Nadu,Kerala'}).count(), 2)
+            session['roles'] = ['READER']
+            self.assertEqual(get_distinct(Snapshot.state), ['Tamil Nadu'])
+            self.assertEqual(get_distinct(Snapshot.location_ro), ['Chennai RO'])
+            self.assertEqual(build_snapshot_query({'location_ro': 'Kochi RO'}).count(), 0)
+
     def test_executive_director_matches_manager_visibility_and_options(self):
         db.session.get(Snapshot,1).make='Make A'
         db.session.get(Snapshot,2).make='Make B'

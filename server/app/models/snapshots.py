@@ -3080,6 +3080,8 @@ class CollectionWiseAverageDeliveryDaysSnapshot(db.Model):
     item_definition_id = db.Column(db.BigInteger)
     branch_id = db.Column(db.Integer)
     location = db.Column(db.Text)
+    state = db.Column(db.Text)
+    location_ro = db.Column(db.Text)
     group_id = db.Column(db.Integer)
     group_name = db.Column('group', db.Text)
     purity_id = db.Column(db.Integer)

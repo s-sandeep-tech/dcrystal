@@ -4525,6 +4525,8 @@ def sync_collection_wise_average_delivery_days_task(task_type_override=None, pro
                     'item_definition_id': row.get('item_definition_id'),
                     'branch_id': row.get('branch_id'),
                     'location': row.get('location'),
+                    'state': row.get('state'),
+                    'location_ro': row.get('location_ro'),
                     'group_id': row.get('group_id'),
                     'group_name': row.get('group'),
                     'purity_id': row.get('purity_id'),

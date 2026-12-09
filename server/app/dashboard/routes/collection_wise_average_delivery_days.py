@@ -410,6 +410,11 @@ def build_snapshot_query(args):
     if locations:
         query = query.filter(CollectionWiseAverageDeliveryDaysSnapshot.location.in_(locations))
 
+    for field in ('state', 'location_ro'):
+        values = split_filter_values(args.get(field))
+        if values:
+            query = query.filter(getattr(CollectionWiseAverageDeliveryDaysSnapshot, field).in_(values))
+
     # Group filter
     groups = split_filter_values(args.get('group'))
     if groups:
@@ -1124,6 +1129,8 @@ def get_collection_supplier_delivery_times():
 def get_collection_wise_average_delivery_days_options():
     try:
         locations = get_distinct(CollectionWiseAverageDeliveryDaysSnapshot.location)
+        states = get_distinct(CollectionWiseAverageDeliveryDaysSnapshot.state)
+        location_ros = get_distinct(CollectionWiseAverageDeliveryDaysSnapshot.location_ro)
         groups = get_distinct(CollectionWiseAverageDeliveryDaysSnapshot.group_name)
         purities = get_distinct(CollectionWiseAverageDeliveryDaysSnapshot.purity)
         classifications = get_distinct(CollectionWiseAverageDeliveryDaysSnapshot.classification)
@@ -1137,6 +1144,8 @@ def get_collection_wise_average_delivery_days_options():
 
         return jsonify({
             'locations': locations,
+            'states': states,
+            'location_ros': location_ros,
             'groups': groups,
             'purities': [str(p) for p in purities],
             'classifications': classifications,

@@ -22,6 +22,8 @@ function toggleCollectionFilters() {
 let filterValues = {
     search: '',
     location: '',
+    state: '',
+    location_ro: '',
     group: '',
     purity: '',
     classification: '',
@@ -988,6 +990,8 @@ async function initFilters() {
         populateSelect('filter-master-collection', options.master_collections || []);
         populateSelect('filter-collection', options.collections || []);
         populateSelect('filter-section', options.sections || []);
+        populateSelect('filter-state', options.states || []);
+        populateSelect('filter-location-ro', options.location_ros || []);
         populateSelect('filter-branch-type', options.branch_types || []);
         populateSelect('filter-order-period', options.order_periods || []);
         populateSelect('filter-order-request-type', options.order_request_types || []);
@@ -1008,6 +1012,8 @@ function populateSelect(elementId, items) {
 }
 
 function collectFilterValues() {
+    filterValues.state = document.getElementById('filter-state')?.value || '';
+    filterValues.location_ro = document.getElementById('filter-location-ro')?.value || '';
     filterValues.group = document.getElementById('filter-group')?.value || '';
     filterValues.purity = document.getElementById('filter-purity')?.value || '';
     filterValues.classification = document.getElementById('filter-classification')?.value || '';
@@ -1034,6 +1040,8 @@ function resetFilters() {
     filterValues = {
         search: '',
         location: '',
+        state: '',
+        location_ro: '',
         group: '',
         purity: '',
         classification: '',
@@ -1058,7 +1066,7 @@ function resetFilters() {
         locationMultiSelect.reset();
     }
 
-    ['filter-group', 'filter-purity', 'filter-classification', 'filter-make', 'filter-master-collection', 'filter-collection', 'filter-section', 'filter-branch-type', 'filter-order-period', 'filter-order-request-type'].forEach(id => {
+    ['filter-state', 'filter-location-ro', 'filter-group', 'filter-purity', 'filter-classification', 'filter-make', 'filter-master-collection', 'filter-collection', 'filter-section', 'filter-branch-type', 'filter-order-period', 'filter-order-request-type'].forEach(id => {
         const select = document.getElementById(id);
         if (select) select.value = '';
     });
