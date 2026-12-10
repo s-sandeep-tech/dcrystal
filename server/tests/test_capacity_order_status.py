@@ -173,7 +173,7 @@ class CapacityOrderStatusTests(unittest.TestCase):
         self.assertEqual(supplier['utilization_pct'], 65)
         self.assertEqual(kpis['overall_utilization_pct'], 65)
 
-    def test_export_places_current_capacity_before_pending_and_exports_new_balance(self):
+    def test_export_places_month_order_weight_before_remaining_capacity(self):
         from app.dashboard.routes import party_make_capacity as report
         db.session.add(Snapshot(supplier='Export', make='A', current_capacity=5000,
                                 actual_capacity_kg=15, total_wt=123456, is_orders=True))
@@ -186,9 +186,9 @@ class CapacityOrderStatusTests(unittest.TestCase):
             self.assertEqual(report.api_party_make_capacity_export.__wrapped__(), 'exported')
         sheet = save.call_args.args[0].active
         headers = [c.value for c in sheet[1]]
-        self.assertEqual(headers[4:7], ['Cur. Capacity (kg)', 'Balance (kg)', 'Total Pending (kg)'])
-        self.assertEqual([sheet.cell(2, c).value for c in (5, 6, 7)], [5, 10, 123.456])
-        self.assertEqual([sheet.cell(3, c).value for c in (5, 6, 7)], [5, 10, 123.456])
+        self.assertEqual(headers[4:7], ['Current Month OrderWeight', 'Cur. Capacity (kg)', 'Total Pending (kg)'])
+        self.assertEqual([sheet.cell(2, c).value for c in (5, 6, 7)], [10, 5, 123.456])
+        self.assertEqual([sheet.cell(3, c).value for c in (5, 6, 7)], [10, 5, 123.456])
         self.assertEqual(sheet.cell(2, 8).value, '66.7%')
         self.assertEqual(sheet.cell(3, 8).value, '66.7%')
 

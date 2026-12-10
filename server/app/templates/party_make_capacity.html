@@ -215,23 +215,23 @@
                             <span class="material-symbols-outlined text-[11px] text-blue-600">unfold_more</span>
                         </div>
                     </th>
-                    <th class="capacity-column px-2 py-2 text-right bg-header-blue border-r border-blue-200 dark:border-blue-900 cursor-pointer hover:bg-blue-200" title="Capacity (kg)" onclick="sortByColumn('capacity_wt_kg_per_month')">
+                    <th class="capacity-column px-2 py-2 text-right bg-header-blue border-r border-blue-200 dark:border-blue-900 cursor-pointer hover:bg-blue-200" title="MSME Capacity (kg)" onclick="sortByColumn('capacity_wt_kg_per_month')">
                         <div class="flex items-center justify-end gap-1">
-                            <span>Capacity (kg)</span>
+                            <span>MSME Capacity (kg)</span>
                             <span class="material-symbols-outlined text-[11px] text-blue-600">unfold_more</span>
                         </div>
                     </th>
 
-                    <th class="capacity-column px-2 py-2 text-right bg-header-blue border-r border-blue-200 dark:border-blue-900 cursor-pointer hover:bg-blue-200" title="Remaining available capacity (kg)" onclick="sortByColumn('current_capacity')">
+                    <!-- Current month order weight -->
+                    <th class="px-2 py-2 text-right bg-header-blue border-r border-blue-200 dark:border-blue-900 w-24 font-extrabold cursor-pointer" title="Current month order weight (kg): Actual Capacity minus remaining capacity" onclick="sortByColumn('diff')">
                         <div class="flex items-center justify-end gap-1">
-                            <span>Cur. Capacity (kg)</span>
+                            <span>Current Month OrderWeight</span>
                             <span class="material-symbols-outlined text-[11px]">unfold_more</span>
                         </div>
                     </th>
-                    <!-- Column 12: Diff (KG) -->
-                    <th class="px-2 py-2 text-right bg-header-blue border-r border-blue-200 dark:border-blue-900 w-24 font-extrabold cursor-pointer" title="Actual Capacity minus Current Capacity (kg)" onclick="sortByColumn('diff')">
+                    <th class="capacity-column px-2 py-2 text-right bg-header-blue border-r border-blue-200 dark:border-blue-900 cursor-pointer hover:bg-blue-200" title="Remaining available capacity (kg)" onclick="sortByColumn('current_capacity')">
                         <div class="flex items-center justify-end gap-1">
-                            <span>Balance (kg)</span>
+                            <span>Cur. Capacity (kg)</span>
                             <span class="material-symbols-outlined text-[11px]">unfold_more</span>
                         </div>
                     </th>
@@ -559,5 +559,5 @@
 </aside>
 {% endblock %}
 {% block extra_scripts %}
-<script src="{{ url_for('static', filename='js/party_make_capacity.js', v='20261210-utilization-used-capacity') }}"></script>
+<script src="{{ url_for('static', filename='js/party_make_capacity.js', v='20261210-orderweight-column') }}"></script>
 {% endblock %}

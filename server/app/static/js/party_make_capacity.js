@@ -274,12 +274,12 @@ function renderTableRows(suppliers) {
                 ${formatNumber(sup.capacity_wt_kg_per_month, 3)}
             </td>
 
-            <td class="px-2 py-2 text-right border-r border-gray-200 dark:border-gray-800 font-extrabold">
-                ${formatNumber(sup.current_capacity, 3)}
-            </td>
-            <!-- Col 12: Diff (KG) -->
+            <!-- Current month order weight -->
             <td class="px-2 py-2 text-right border-r border-gray-200 dark:border-gray-800 ${diffColor}">
                 ${diffSign}${formatNumber(sup.diff, 3)}
+            </td>
+            <td class="px-2 py-2 text-right border-r border-gray-200 dark:border-gray-800 font-extrabold">
+                ${formatNumber(sup.current_capacity, 3)}
             </td>
 
             <!-- Col 11: Total Wt in KG -->
@@ -380,12 +380,12 @@ function renderTableRows(suppliers) {
                     ${formatNumber(m.capacity_wt_kg_per_month, 3)}
                 </td>
 
-                <td class="px-2 py-1.5 text-right border-r border-gray-200 dark:border-gray-800 font-medium">
-                    ${formatNumber(m.current_capacity, 3)}
-                </td>
-                <!-- Col 12: Diff (KG) -->
+                <!-- Current month order weight -->
                 <td class="px-2 py-1.5 text-right border-r border-gray-200 dark:border-gray-800 ${mDiffColor}">
                     ${mDiffSign}${formatNumber(m.diff, 3)}
+                </td>
+                <td class="px-2 py-1.5 text-right border-r border-gray-200 dark:border-gray-800 font-medium">
+                    ${formatNumber(m.current_capacity, 3)}
                 </td>
 
                 <!-- Col 11: Total Wt in KG -->
