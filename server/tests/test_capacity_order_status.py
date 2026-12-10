@@ -145,14 +145,14 @@ class CapacityOrderStatusTests(unittest.TestCase):
             self.assertIsNone(makes['Missing']['actual_capacity'])
             self.assertIsNone(rows[1]['actual_capacity'])
 
-    def test_current_capacity_sums_detail_grams_as_kg_and_uses_actual_capacity(self):
+    def test_utilization_uses_remaining_capacity_once_per_make_in_kg(self):
         db.session.add_all([
-            Snapshot(supplier='Current', make='A', party_capacity_kg=99, current_capacity=2500,
-                     actual_capacity_kg=2, total_wt=1000, is_orders=True),
-            Snapshot(supplier='Current', make='A', party_capacity_kg=99, current_capacity=2500,
-                     actual_capacity_kg=2, total_wt=500, is_orders=True),
+            Snapshot(supplier='Current', make='A', party_capacity_kg=99, current_capacity=5000,
+                     actual_capacity_kg=15, total_wt=1000, is_orders=True),
+            Snapshot(supplier='Current', make='A', party_capacity_kg=99, current_capacity=5000,
+                     actual_capacity_kg=15, total_wt=500, is_orders=True),
             Snapshot(supplier='Current', make='B', party_capacity_kg=99, current_capacity=2000,
-                     actual_capacity_kg=4, total_wt=4000, is_orders=True),
+                     actual_capacity_kg=5, total_wt=4000, is_orders=True),
         ])
         db.session.commit()
         with self.app.test_request_context('/?supplier=Current&sort_by=current_capacity&sort_order=desc'):
@@ -160,23 +160,23 @@ class CapacityOrderStatusTests(unittest.TestCase):
         supplier = rows[0]
         makes = {m['make']: m for m in supplier['makes']}
         self.assertEqual(makes['A']['current_capacity'], 5)
-        self.assertEqual(makes['A']['diff'], -3)
-        self.assertEqual(makes['B']['diff'], 2)
+        self.assertEqual(makes['A']['diff'], 10)
+        self.assertEqual(makes['B']['diff'], 3)
         self.assertEqual(supplier['current_capacity'], 7)
-        self.assertEqual(supplier['actual_capacity'], 6)
+        self.assertEqual(supplier['actual_capacity'], 20)
         self.assertEqual(supplier['total_wt_in_kg'], 5.5)
-        self.assertEqual(supplier['diff'], -1)
-        self.assertEqual(kpis['net_diff_kg'], -1)
+        self.assertEqual(supplier['diff'], 13)
+        self.assertEqual(kpis['net_diff_kg'], 13)
         self.assertEqual(kpis['total_current_capacity_kg'], 7)
-        self.assertEqual(makes['A']['utilization_pct'], 250)
-        self.assertEqual(makes['B']['utilization_pct'], 50)
-        self.assertEqual(supplier['utilization_pct'], 116.7)
-        self.assertEqual(kpis['overall_utilization_pct'], 116.7)
+        self.assertEqual(makes['A']['utilization_pct'], 66.7)
+        self.assertEqual(makes['B']['utilization_pct'], 60)
+        self.assertEqual(supplier['utilization_pct'], 65)
+        self.assertEqual(kpis['overall_utilization_pct'], 65)
 
     def test_export_places_current_capacity_before_pending_and_exports_new_balance(self):
         from app.dashboard.routes import party_make_capacity as report
-        db.session.add(Snapshot(supplier='Export', make='A', current_capacity=6000,
-                                actual_capacity_kg=2, total_wt=123456, is_orders=True))
+        db.session.add(Snapshot(supplier='Export', make='A', current_capacity=5000,
+                                actual_capacity_kg=15, total_wt=123456, is_orders=True))
         db.session.commit()
         with self.app.test_request_context('/?supplier=Export'), patch.object(
             report, 'ensure_exports_dir'
@@ -187,10 +187,10 @@ class CapacityOrderStatusTests(unittest.TestCase):
         sheet = save.call_args.args[0].active
         headers = [c.value for c in sheet[1]]
         self.assertEqual(headers[4:7], ['Cur. Capacity (kg)', 'Balance (kg)', 'Total Pending (kg)'])
-        self.assertEqual([sheet.cell(2, c).value for c in (5, 6, 7)], [6, -4, 123.456])
-        self.assertEqual([sheet.cell(3, c).value for c in (5, 6, 7)], [6, -4, 123.456])
-        self.assertEqual(sheet.cell(2, 8).value, '300.0%')
-        self.assertEqual(sheet.cell(3, 8).value, '300.0%')
+        self.assertEqual([sheet.cell(2, c).value for c in (5, 6, 7)], [5, 10, 123.456])
+        self.assertEqual([sheet.cell(3, c).value for c in (5, 6, 7)], [5, 10, 123.456])
+        self.assertEqual(sheet.cell(2, 8).value, '66.7%')
+        self.assertEqual(sheet.cell(3, 8).value, '66.7%')
 
     def test_utilization_handles_missing_or_zero_actual_capacity(self):
         db.session.add_all([
@@ -203,6 +203,20 @@ class CapacityOrderStatusTests(unittest.TestCase):
         self.assertEqual(rows[0]['utilization_pct'], 0)
         self.assertTrue(all(m['utilization_pct'] == 0 for m in rows[0]['makes']))
         self.assertEqual(kpis['overall_utilization_pct'], 0)
+
+    def test_remaining_capacity_distinguishes_unused_full_and_overloaded(self):
+        db.session.add_all([
+            Snapshot(supplier='Unused', make='A', actual_capacity_kg=15, current_capacity=15000),
+            Snapshot(supplier='Full', make='A', actual_capacity_kg=15, current_capacity=0),
+            Snapshot(supplier='Overloaded', make='A', actual_capacity_kg=15, current_capacity=-3000),
+        ])
+        db.session.commit()
+        for name, expected in [('Unused', 0), ('Full', 100), ('Overloaded', 120)]:
+            with self.subTest(supplier=name), self.app.test_request_context('/?supplier=' + name):
+                rows, kpis = get_aggregated_capacity_data()
+                self.assertEqual(rows[0]['utilization_pct'], expected)
+                self.assertEqual(rows[0]['makes'][0]['utilization_pct'], expected)
+                self.assertEqual(kpis['overall_utilization_pct'], expected)
 
 
 if __name__ == '__main__':

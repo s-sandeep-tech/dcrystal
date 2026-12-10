@@ -206,7 +206,7 @@ function updateKpiCards(kpis) {
     setTone('kpi-overloaded-count', kpis.over_capacity_count > 0 ? 'danger' : 'neutral');
     setElem('kpi-net-diff-status', balance < 0 ? 'Capacity deficit' : balance > 0 ? 'Capacity headroom' : 'Balanced');
     setElem('kpi-overloaded-count-status', 'of ' + (kpis.total_suppliers_count || 0) + ' parties');
-    setElem('kpi-utilization-status', hasCapacity ? 'Current / actual capacity' : 'No actual capacity');
+    setElem('kpi-utilization-status', hasCapacity ? 'Used / actual capacity' : 'No actual capacity');
 }
 
 function renderTableRows(suppliers) {
@@ -292,7 +292,7 @@ function renderTableRows(suppliers) {
                 <div class="flex items-center gap-1.5 justify-end">
                     <span class="font-bold text-[10px] ${utilTextColor}">${sup.utilization_pct}%</span>
                     <div class="w-10 bg-gray-200 dark:bg-gray-700 h-1.5 rounded-full overflow-hidden">
-                        <div class="${utilColor} h-full rounded-full" style="width: ${Math.min(100, sup.utilization_pct)}%"></div>
+                        <div class="${utilColor} h-full rounded-full" style="width: ${Math.max(0, Math.min(100, sup.utilization_pct))}%"></div>
                     </div>
                 </div>
             </td>
