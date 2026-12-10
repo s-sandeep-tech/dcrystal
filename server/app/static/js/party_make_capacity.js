@@ -237,8 +237,8 @@ function renderTableRows(suppliers) {
             toggleAccordion(sup.supplier);
         };
 
-        const diffColor = sup.diff < 0 ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-extrabold';
-        const diffSign = sup.diff >= 0 ? '+' : '';
+        const currentCapacityColor = sup.current_capacity < 0 ? 'text-rose-600 dark:text-rose-400 font-extrabold' : 'text-emerald-600 dark:text-emerald-400 font-extrabold';
+        const currentCapacitySign = sup.current_capacity >= 0 ? '+' : '';
 
         // Mini utilization bar styling
         let utilColor = 'bg-emerald-500';
@@ -275,11 +275,11 @@ function renderTableRows(suppliers) {
             </td>
 
             <!-- Current month order weight -->
-            <td class="px-2 py-2 text-right border-r border-gray-200 dark:border-gray-800 ${diffColor}">
-                ${diffSign}${formatNumber(sup.diff, 3)}
-            </td>
             <td class="px-2 py-2 text-right border-r border-gray-200 dark:border-gray-800 font-extrabold">
-                ${formatNumber(sup.current_capacity, 3)}
+                ${formatNumber(sup.diff, 3)}
+            </td>
+            <td class="px-2 py-2 text-right border-r border-gray-200 dark:border-gray-800 ${currentCapacityColor}">
+                ${currentCapacitySign}${formatNumber(sup.current_capacity, 3)}
             </td>
 
             <!-- Col 11: Total Wt in KG -->
@@ -353,8 +353,8 @@ function renderTableRows(suppliers) {
             childTr.classList.toggle('capacity-no-orders', m.is_orders === false);
             childTr.setAttribute('data-parent-supplier', sup.supplier);
 
-            const mDiffColor = m.diff < 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold';
-            const mDiffSign = m.diff >= 0 ? '+' : '';
+            const mCurrentCapacityColor = m.current_capacity < 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-600 dark:text-emerald-400 font-bold';
+            const mCurrentCapacitySign = m.current_capacity >= 0 ? '+' : '';
 
             childTr.innerHTML = `
                 <!-- Col 1: Make Name Indented -->
@@ -381,11 +381,11 @@ function renderTableRows(suppliers) {
                 </td>
 
                 <!-- Current month order weight -->
-                <td class="px-2 py-1.5 text-right border-r border-gray-200 dark:border-gray-800 ${mDiffColor}">
-                    ${mDiffSign}${formatNumber(m.diff, 3)}
-                </td>
                 <td class="px-2 py-1.5 text-right border-r border-gray-200 dark:border-gray-800 font-medium">
-                    ${formatNumber(m.current_capacity, 3)}
+                    ${formatNumber(m.diff, 3)}
+                </td>
+                <td class="px-2 py-1.5 text-right border-r border-gray-200 dark:border-gray-800 ${mCurrentCapacityColor}">
+                    ${mCurrentCapacitySign}${formatNumber(m.current_capacity, 3)}
                 </td>
 
                 <!-- Col 11: Total Wt in KG -->

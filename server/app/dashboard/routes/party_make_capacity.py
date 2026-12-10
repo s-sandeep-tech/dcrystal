@@ -683,6 +683,9 @@ def api_party_make_capacity_export():
                 cell.border = cell_border
                 if isinstance(cell.value, (int, float)):
                     cell.number_format = "#,##0.000" if isinstance(cell.value, float) else "#,##0"
+            current_cell = ws.cell(row_num, 6)
+            current_cell.font = red_font if sup['current_capacity'] < 0 else green_font
+            current_cell.number_format = '+#,##0.000;-#,##0.000;+0.000'
             row_num += 1
 
             # Make Child Rows
@@ -712,10 +715,11 @@ def api_party_make_capacity_export():
                 for col_idx, cell in enumerate(ws[row_num], 1):
                     cell.font = child_font
                     cell.border = cell_border
-                    if col_idx == 5: # Current month order weight
-                        cell.font = red_font if m['diff'] < 0 else green_font
                     if isinstance(cell.value, (int, float)):
                         cell.number_format = "#,##0.000" if isinstance(cell.value, float) else "#,##0"
+                current_cell = ws.cell(row_num, 6)
+                current_cell.font = red_font if m['current_capacity'] < 0 else green_font
+                current_cell.number_format = '+#,##0.000;-#,##0.000;+0.000'
                 row_num += 1
 
         # Adjust column widths
