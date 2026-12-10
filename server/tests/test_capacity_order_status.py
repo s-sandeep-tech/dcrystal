@@ -186,7 +186,7 @@ class CapacityOrderStatusTests(unittest.TestCase):
             self.assertEqual(report.api_party_make_capacity_export.__wrapped__(), 'exported')
         sheet = save.call_args.args[0].active
         headers = [c.value for c in sheet[1]]
-        self.assertEqual(headers[4:7], ['Current Month OrderWeight', 'Cur. Capacity (kg)', 'Total Pending (kg)'])
+        self.assertEqual(headers[4:7], ['Month Order Wt. (kg)', 'Cur. Capacity (kg)', 'Total Pending (kg)'])
         self.assertEqual([sheet.cell(2, c).value for c in (5, 6, 7)], [10, 5, 123.456])
         self.assertEqual([sheet.cell(3, c).value for c in (5, 6, 7)], [10, 5, 123.456])
         self.assertEqual(sheet.cell(2, 8).value, '66.7%')
