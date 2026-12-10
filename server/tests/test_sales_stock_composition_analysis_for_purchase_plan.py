@@ -173,6 +173,11 @@ class PurchasePlanServiceTests(unittest.TestCase):
         self.assertEqual(fy_label, 'FY 2026-27')
         self.assertAlmostEqual(factor, 365 / 183)
 
+        # Annualisation stays on a 365-day basis even in a leap financial year.
+        leap_factor, leap_days, leap_elapsed, _ = calculate_fy_factor(date(2024, 2, 29))
+        self.assertEqual(leap_days, 366)
+        self.assertAlmostEqual(leap_factor, 365 / leap_elapsed)
+
         # None date returns default 1.0
         f, t, e, lbl = calculate_fy_factor(None)
         self.assertEqual(f, 1.0)
@@ -374,7 +379,7 @@ class PurchasePlanSecurityAndRouteTests(unittest.TestCase):
             self.assertEqual(self.client.get(endpoint + '?division=Gold', headers=self.headers()).text, '100.0')
             self.assertEqual(self.client.get(endpoint + '?division=Gold', headers=self.headers()).text, '100.0')
             self.assertEqual(redis.setex.call_count, 3)
-            self.assertTrue(redis.setex.call_args.args[0].startswith('purchase-plan:main:v6:'))
+            self.assertTrue(redis.setex.call_args.args[0].startswith('purchase-plan:main:v7:'))
             self.assertEqual(redis.setex.call_args.args[1], 10800)
             self.assertEqual(self.client.get(endpoint + '?division=Silver', headers=self.headers()).text, '0.0')
 

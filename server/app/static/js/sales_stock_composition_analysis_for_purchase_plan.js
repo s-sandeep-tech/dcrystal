@@ -27,7 +27,7 @@ function stylePurchasePlanTurn(element, includesProjection, defaultColor) {
     element.classList.toggle('text-red-600', includesProjection);
     element.classList.toggle('dark:text-red-300', includesProjection);
     if (includesProjection) {
-        element.title = 'Includes sales projected from the first recorded sale through FY end for new shops.';
+        element.title = 'Includes sales annualised to 365 days from the first recorded sale for new shops.';
     } else {
         element.removeAttribute('title');
     }
@@ -412,14 +412,14 @@ function updatePurchasePlanTopStats(stats) {
         } else if (stats.factor != null) {
             const item = factors[0];
             const basis = item.includes_projection ? ` · From ${item.first_sales_date}` : '';
-            factorLabel.textContent = `${item.fy_label}${basis} · As on ${item.date} · ${item.projected_days}/${item.inclusive_elapsed_days} = ${Number(item.factor).toFixed(4)}`;
+            factorLabel.textContent = `${item.fy_label}${basis} · As on ${item.date} · 365/${item.inclusive_elapsed_days} = ${Number(item.factor).toFixed(4)}`;
         } else {
             const dates = factors.map(item => item.date).sort();
             factorLabel.textContent = `Location-wise factors · ${factors.length} locations · ${dates[0]} to ${dates[dates.length - 1]}`;
         }
     } else if (factorLabel && stats.factor) {
         factorLabel.textContent = stats.cutoff_date
-            ? `${stats.fy_label} · As on ${stats.cutoff_date} · ${stats.inclusive_fy_days}/${stats.inclusive_elapsed_days} = ${Number(stats.factor).toFixed(4)}`
+            ? `${stats.fy_label} · As on ${stats.cutoff_date} · 365/${stats.inclusive_elapsed_days} = ${Number(stats.factor).toFixed(4)}`
             : `${stats.fy_label || 'FY'} · Factor: ${Number(stats.factor).toFixed(2)}`;
     }
 }

@@ -56,7 +56,7 @@ def dimension_expr(name: str):
 def calculate_fy_factor(cutoff_date: Optional[date]) -> Tuple[float, int, int, str]:
     """Calculate annualisation factor based on Indian financial year (April 1 - March 31).
 
-    Factor = Total inclusive FY days / Elapsed inclusive FY days
+    Factor = 365 / Elapsed inclusive FY days (fixed 365-day annualisation).
     """
     if not cutoff_date:
         return 1.0, 365, 365, "FY"
@@ -70,7 +70,7 @@ def calculate_fy_factor(cutoff_date: Optional[date]) -> Tuple[float, int, int, s
 
     inclusive_fy_days = (fy_end - fy_start).days + 1
     inclusive_elapsed_days = max(1, (cutoff_date - fy_start).days + 1)
-    factor = float(inclusive_fy_days) / float(inclusive_elapsed_days)
+    factor = 365.0 / float(inclusive_elapsed_days)
     fy_label = f"FY {fy_start.year}-{str(fy_end.year)[-2:]}"
     return factor, inclusive_fy_days, inclusive_elapsed_days, fy_label
 
@@ -341,10 +341,9 @@ def fetch_purchase_plan_composition_data(
                 continue
             loc_fac, l_days, l_elapsed, l_label = calculate_fy_factor(loc_date)
             loc_fy_start = date(loc_date.year if loc_date.month >= 4 else loc_date.year - 1, 4, 1)
-            projected_days = l_days
+            projected_days = 365
             if first_sales_date and loc_fy_start < first_sales_date <= loc_date:
                 projected_locations.add(loc_key)
-                projected_days -= (first_sales_date - loc_fy_start).days
                 l_elapsed = (loc_date - first_sales_date).days + 1
                 loc_fac = projected_days / l_elapsed
 
