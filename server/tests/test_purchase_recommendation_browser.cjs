@@ -40,9 +40,11 @@ test('browser: ABC links, branch filter/pagination, scenarios, gaps, retry, mobi
         assert.equal(await page.locator('#pr-branch-options input[value="1"]').isChecked(), true);
         assert.equal(await page.locator('#pr-branch-options input[value="1"]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(19, 127, 236)');
         assert.notEqual(await page.locator('#pr-branch-options input[value="1"]').evaluate(el => getComputedStyle(el).backgroundImage), 'none');
-        await page.locator('#pr-assumptions summary').click();
+        await page.getByRole('button', {name: 'Planning assumptions', exact: true}).click();
+        assert.equal(await page.locator('#pr-assumptions').evaluate(el => el.open), true);
         assert.match(await page.locator('#pr-warnings').innerText(), /Provisional scenario/);
-        await page.locator('#pr-assumptions summary').click();
+        await screenshot('purchase-recommendation-assumptions');
+        await page.getByRole('button', {name: 'Close planning assumptions'}).click();
         assert.match(await page.locator('#pr-body').innerText(), /Unknown/);
         assert.equal(await page.locator('h1').evaluate(el => getComputedStyle(el).fontSize), '15px');
         await page.getByRole('button', {name: 'Calculation guide', exact: true}).click();

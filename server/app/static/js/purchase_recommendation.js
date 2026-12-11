@@ -304,11 +304,10 @@
         status.textContent = 'Loading sales & stock…';
         setState('loading', 'Loading recommendations', 'Reading sales and the latest available stock.');
         updateSummary(null);
-        assumptions.hidden = true;
         document.getElementById('pr-group-count').textContent = '—';
         document.getElementById('pr-totals').textContent = 'No orders are created from this report.';
         document.getElementById('pr-meta').textContent = '';
-        document.getElementById('pr-warnings').replaceChildren();
+        document.getElementById('pr-warnings').textContent = 'Loading planning notes for the current selection…';
         document.getElementById('pr-breadcrumbs').replaceChildren();
         history.replaceState(null, '', `${location.pathname}?${params}`);
         const abc = new URLSearchParams(params); for (const key of [...policyNames, 'demand_start', 'demand_end', 'parent']) abc.delete(key);
@@ -337,13 +336,13 @@
             data = payload.data;
             const list = node('ul'); for (const warning of data.warnings) list.append(node('li', warning));
             document.getElementById('pr-warnings').replaceChildren(list);
-            assumptions.hidden = !data.warnings.length;
             document.getElementById('pr-meta').textContent = `ABC: ${data.abc_start} to ${data.abc_end}. Demand: ${data.settings.demand_start} to ${data.settings.demand_end} (${data.settings.days} days). Oldest stock row update: ${data.stock_date || 'Unavailable'} (extract freshness unverified). ${data.comparison_scope} *In-shop usability/reservations unverified. †Not deducted from requirements.`;
             status.textContent = `${data.level} · ${data.rows.length} groups`;
             updateSummary(data.total);
             render();
         } catch (error) {
             if (signal.aborted) return;
+            document.getElementById('pr-warnings').textContent = 'Detailed planning notes will be available when the report loads successfully.';
             status.textContent = error.status === 401 || error.status === 403 ? 'Access required' : 'Data unavailable';
             const title = error.status === 401 ? 'Please sign in again' : error.status === 403 ? 'Report access is required' : 'Unable to load recommendations';
             const message = error.status === 403 ? 'Your role needs access to Purchase Recommendation, ABC Analysis and Purchase Plan. Ask your administrator to enable these reports.'
@@ -393,6 +392,8 @@
     });
     document.getElementById('pr-guide-open').addEventListener('click', () => document.getElementById('pr-guide').showModal());
     document.getElementById('pr-guide-close').addEventListener('click', () => document.getElementById('pr-guide').close());
+    document.getElementById('pr-assumptions-open').addEventListener('click', () => assumptions.showModal());
+    document.getElementById('pr-assumptions-close').addEventListener('click', () => assumptions.close());
     retry.addEventListener('click', () => load());
     setPanel(!mobile.matches);
     renderBranchOptions();
