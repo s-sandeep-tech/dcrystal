@@ -137,7 +137,7 @@ class CalculationTests(unittest.TestCase):
         self.assertNotIn('DROP TABLE', sql)
         self.assertIn(filters['selections']['collection_id'], params)
         self.assertIn(settings['demand_start'], params)
-        self.assertIn('LIMIT 20001', sql)
+        self.assertIn('LIMIT 500001', sql)
         self.assertEqual(sql.count('%s'), len(params))
 
     def test_all_hierarchies_reconcile(self):
@@ -172,6 +172,52 @@ class CalculationTests(unittest.TestCase):
         s['demand_pieces'] = 180; st['in_shop_pcs'] = float('inf')
         self.assertIsNone(report.calculate_leaf(s, st, settings)['suggested_pieces'])
 
+    def test_more_than_twenty_thousand_combinations_reconcile_with_bounded_details(self):
+        filters, settings, _ = request_settings()
+        sales = [sales_row(filters, branch=str(i)) for i in range(20001)]
+        stock = [stock_row(row) for row in sales]
+        result = report.build_report(sales, stock, filters, settings)
+        self.assertEqual(result['total']['suggested_pieces'], 14 * len(sales))
+        self.assertEqual(result['total']['branch_count'], len(sales))
+        self.assertEqual(len(result['rows']), 1)
+        row = result['rows'][0]
+        self.assertEqual(row['branches_total'], 20001)
+        self.assertEqual(len(row['branches']), 50)
+        self.assertEqual(row['categories']['pieces'], 'A')
+        next_page = report.build_report(sales, stock, filters, settings, branch_row='"1"', branch_page=2)
+        second = next_page['rows'][0]
+        self.assertEqual(second['branch_page'], 2)
+        self.assertEqual(next_page['total'], result['total'])
+        self.assertFalse({b['branch_id'] for b in row['branches']} & {b['branch_id'] for b in second['branches']})
+
+    def test_branch_page_is_validated_for_normal_and_detail_rows(self):
+        filters, _, parent = request_settings()
+        for query in ({'branch_page': '0'}, {'branch_page': '2'}, {'branch_row': '{}'},
+                      {'branch_row': '"1"', 'branch_page': 'NaN'}):
+            with self.subTest(query=query), self.assertRaises(ValueError):
+                report.parse_branch_page(MultiDict(query), filters, parent)
+        self.assertEqual(report.parse_branch_page(MultiDict({'branch_row': '"1"', 'branch_page': '2'}), filters, parent), ('"1"', 2))
+        parent = ['1'] * len(report.abc.HIERARCHIES['default'])
+        self.assertEqual(report.parse_branch_page(MultiDict({'branch_row': '["1",null]'}), filters, parent), ('["1",null]', 1))
+
+    def test_resource_limit_rejects_without_partial_totals(self):
+        filters, settings, _ = request_settings()
+        sales = [sales_row(filters), sales_row(filters, branch='2')]
+        with patch.object(report, 'MAX_LEAVES', 1), self.assertRaises(report.abc.SourceDataError):
+            report.build_report(sales, [], filters, settings)
+
+    def test_branch_options_respect_bound_server_scope_and_owner_visibility(self):
+        filters, settings, _ = request_settings(branch_id='1')
+        filters['owner_visibility'] = {'columns': ['make_owner_emp_code'], 'employee_code': '11'}
+        cur = MagicMock(); cur.fetchall.return_value = [{'value': '1', 'label': 'Shop 1'}]
+        with patch.object(report.abc, 'validate_columns'):
+            self.assertEqual(report.branch_options(cur, filters, settings), [{'value': '1', 'label': 'Shop 1'}])
+        sql, params = cur.execute.call_args.args
+        self.assertIn('"branch_id"::text = ANY(%s)', sql)
+        self.assertIn(['1'], params)
+        self.assertIn('make_owner_emp_code', sql)
+        self.assertIn('11', params)
+
 
 class StockReadTests(unittest.TestCase):
     @classmethod
@@ -198,12 +244,14 @@ class StockReadTests(unittest.TestCase):
             filters['selections']['branch_id'] = ['2']
             stock, _, _ = report.fetch_stock(filters)
             self.assertEqual([r['branch_id'] for r in stock], ['2'])
+            self.assertEqual(report.local_branch_options(filters), [{'value': '2', 'label': 'Shop 2'}])
 
     def test_owner_stock_fails_closed_without_reading_database(self):
         filters, _, _ = request_settings()
         filters['owner_visibility'] = {'columns': ['make_owner_emp_code'], 'employee_code': '1'}
         with patch.object(report.db.session, 'execute') as query:
             rows, _, error = report.fetch_stock(filters)
+            self.assertEqual(report.local_branch_options(filters), [])
         self.assertEqual(rows, [])
         self.assertIn('owner visibility', error)
         query.assert_not_called()
@@ -224,6 +272,7 @@ class AuthorizationTests(unittest.TestCase):
     def setUp(self):
         self.app = Flask(__name__)
         self.app.add_url_rule('/api/purchase-recommendation', view_func=routes.purchase_recommendation_data)
+        self.app.add_url_rule('/api/purchase-recommendation/branches', view_func=routes.purchase_recommendation_branches)
 
     def test_requires_all_report_grants_before_reading_sources(self):
         role = SimpleNamespace(name='READER', permissions=[], menus=[])
@@ -233,12 +282,37 @@ class AuthorizationTests(unittest.TestCase):
             client = self.app.test_client()
             for url in (routes.REPORT, '/sales-xyz-drilldown', routes.PURCHASE_PLAN):
                 self.assertEqual(client.get('/api/purchase-recommendation').status_code, 403)
+                self.assertEqual(client.get('/api/purchase-recommendation/branches').status_code, 403)
                 role.menus.append(SimpleNamespace(url=url, permission_required=None))
             read.assert_not_called()
             self.assertEqual(client.post('/api/purchase-recommendation').status_code, 405)
 
     def test_missing_auth_is_rejected(self):
         self.assertEqual(self.app.test_client().get('/api/purchase-recommendation').status_code, 401)
+        self.assertEqual(self.app.test_client().get('/api/purchase-recommendation/branches').status_code, 401)
+
+    def test_options_clear_caller_selection_before_restoring_authorized_scope(self):
+        app = Flask(__name__)
+        function = routes.purchase_recommendation_branches
+        while hasattr(function, '__wrapped__'):
+            function = function.__wrapped__
+        app.add_url_rule('/branches', view_func=function)
+
+        def visibility(filters):
+            self.assertNotIn('branch_id', filters['selections'])
+            self.assertNotIn('branch_id', filters['all_selections'])
+            filters['selections']['branch_id'] = ['1']
+
+        def options(cur, filters, settings):
+            self.assertEqual(filters['selections']['branch_id'], ['1'])
+            return [{'value': '1', 'label': 'Allowed branch'}]
+
+        with patch.object(routes, 'apply_visibility', side_effect=visibility), \
+             patch.object(report.abc, 'source_cursor'), patch.object(report, 'branch_options', side_effect=options):
+            response = app.test_client().get('/branches?branch_id_all=1&branch_id=999')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json['data']['options'], [{'value': '1', 'label': 'Allowed branch'}])
+        self.assertTrue(response.cache_control.no_store)
 
     def test_branch_scope_cannot_be_bypassed_by_all_selection(self):
         actor = SimpleNamespace(is_active=True, roles=[SimpleNamespace(name='SHOWROOM_MANAGER')], username='manager', is_admin=False, user_id='11')

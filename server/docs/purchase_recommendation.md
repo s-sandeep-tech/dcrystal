@@ -12,8 +12,15 @@ roles and branch authority rather than caller-supplied visibility.
 
 ABC has a report-wide link and product-row links. They carry applied filters,
 exclusions, dates, hierarchy and selected ancestor IDs. Existing ABC calculations,
-API and purchase plan files are unchanged. Changing product/branch filters is
-done through the link back to ABC. The new page retains inherited filters when
+API and purchase plan files are unchanged. Product filters can be changed through
+the link back to ABC. Branches can be searched and selected directly in Planning
+inputs, including multiple branches or All permitted branches. All permitted
+branches is a separate choice: checking a named branch switches to an explicit
+inclusion list containing that branch, and further checks add to that list. The
+checked boxes and caption show that inclusion list. Selections are
+applied to sales and stock and persisted in the URL; inherited all-except branch
+selections are preserved until a named branch is chosen. Empty explicit selections are blocked rather than
+silently broadening to all branches. The new page retains inherited filters when
 changing dates or scenario inputs. Composition denominators use the overall
 filtered scope; ABC categories retain their original sibling comparison scope.
 
@@ -85,13 +92,30 @@ lead time; it is provisional and does not claim a dated receipt projection.
 
 ## Limits and failures
 
-At most 20,000 branch/product groups per source and combined. Excess rows are
-rejected, never truncated. Local stock queries have a 15-second PostgreSQL timeout;
+At most 500,000 branch/product groups per source and combined. Excess rows are
+rejected with instructions to use the in-report branch filter, never truncated.
+Only the requested hierarchy level is built in memory. Leaf calculations feed
+running group and overall totals; all combinations contribute to totals and ABC.
+At most 20,000 displayed sibling groups are supported, matching ABC's sibling
+limit. Branch/product detail pages contain 50 combinations each; previous/next
+requests use `branch_row` (JSON row ID) and `branch_page` (1-based). Pagination
+does not change totals, shares or classifications, and every page is reachable.
+Local stock queries have a 15-second PostgreSQL timeout;
 external reads use the existing read-only source connection timeout. No result
 cache is shared, and API success responses are `no-store`. Unavailable sales is
 an error; unavailable stock yields sales with unknown stock/quantities. Refresh
 aborts older requests and removes stale results. Search only filters displayed
 groups and does not recalculate classifications or totals. No export is provided.
+
+GET `/api/purchase-recommendation/branches` has the same three report grants as
+the main API. Caller branch choices are cleared before server branch authority
+is re-applied, so excluded branches cannot escape authorization through lookup.
+The normal branch lookup uses filtered external sales data with owner visibility.
+If sales is unreachable, branch names may fall back to synced stock within the
+permitted branch scope, with a visible warning. This fallback is withheld for
+owner-scoped actors because stock cannot enforce employee-owner visibility.
+Local validation uses fixtures; production-network validation of live queries
+and volume remains required.
 
 ## Registration and verification
 

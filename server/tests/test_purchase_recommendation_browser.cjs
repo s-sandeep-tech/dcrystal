@@ -8,7 +8,7 @@ const {chromium} = require(process.env.DCRYSTAL_PLAYWRIGHT_MODULE || 'playwright
 const port = 18793;
 const base = `http://127.0.0.1:${port}`;
 
-test('browser: ABC links, scenarios, branch details, gaps, retry, mobile and safe text', async () => {
+test('browser: ABC links, branch filter/pagination, scenarios, gaps, retry, mobile and safe text', async () => {
     const server = spawn(resolve('venv/bin/python'), ['server/tests/fixtures/purchase_recommendation_app.py', String(port)],
         {env: {...process.env, PYTHONPATH: resolve('server')}, stdio: ['ignore', 'pipe', 'pipe']});
     let browser;
@@ -36,6 +36,10 @@ test('browser: ABC links, scenarios, branch details, gaps, retry, mobile and saf
         assert.deepEqual(JSON.parse(contextual.searchParams.get('parent')), ['1']);
         await page.locator('#xyz-purchase-recommendation').click();
         await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        await page.waitForSelector('#pr-branch-options input[value="1"]', {state: 'attached'});
+        assert.equal(await page.locator('#pr-branch-options input[value="1"]').isChecked(), true);
+        assert.equal(await page.locator('#pr-branch-options input[value="1"]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(19, 127, 236)');
+        assert.notEqual(await page.locator('#pr-branch-options input[value="1"]').evaluate(el => getComputedStyle(el).backgroundImage), 'none');
         await page.locator('#pr-assumptions summary').click();
         assert.match(await page.locator('#pr-warnings').innerText(), /Provisional scenario/);
         await page.locator('#pr-assumptions summary').click();
@@ -118,6 +122,86 @@ test('browser: ABC links, scenarios, branch details, gaps, retry, mobile and saf
         await page.waitForFunction(() => document.getElementById('pr-state-title').textContent === 'No matching sales or stock');
         assert.equal(await page.locator('#pr-table-wrap').isVisible(), false);
         await screenshot('purchase-recommendation-empty');
+        await page.unroute('**/api/purchase-recommendation?**');
+        await page.setViewportSize({width: 1440, height: 1000});
+        await page.waitForFunction(() => !document.getElementById('pr-settings').hidden);
+        await page.locator('#pr-branch-picker summary').click();
+        await page.locator('#pr-branches-all').check();
+        await page.locator('#pr-branch-search').fill('Shop 2');
+        assert.equal(await page.locator('#pr-branch-options input[value="2"]').isChecked(), false);
+        await page.locator('#pr-branch-options label').filter({hasText: 'Shop 2'}).locator('input').check();
+        assert.equal(await page.locator('#pr-branches-all').isChecked(), false);
+        assert.equal(await page.locator('#pr-branch-caption').innerText(), 'Shop 2');
+        assert.equal(await page.locator('#pr-branch-options input[value="2"]').isChecked(), true);
+        assert.equal(await page.locator('#pr-branch-options input[value="2"]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(19, 127, 236)');
+        await page.getByRole('button', {name: 'Apply / Refresh'}).click();
+        await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        assert.deepEqual(new URL(page.url()).searchParams.getAll('branch_id'), ['2']);
+        assert.equal(new URL(page.url()).searchParams.has('branch_id_all'), false);
+        assert.equal(await page.locator('#pr-stat-pieces').innerText(), '24');
+        await page.locator('#pr-body tr').first().getByRole('button', {name: 'Inspect branches'}).click();
+        assert.match(await page.locator('#pr-branch-body').innerText(), /Shop 2/);
+        assert.doesNotMatch(await page.locator('#pr-branch-body').innerText(), /Shop 1/);
+        await page.getByRole('button', {name: 'Close', exact: true}).click();
+        await screenshot('purchase-recommendation-branch-filter');
+        await page.locator('#pr-branches-all').check();
+        await page.getByRole('button', {name: 'Apply / Refresh'}).click();
+        await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        assert.equal(new URL(page.url()).searchParams.has('branch_id'), false);
+        assert.equal(await page.locator('#pr-stat-pieces').innerText(), '40');
+        assert.equal(await page.locator('#pr-branch-options input[value="2"]').isChecked(), false);
+        await page.locator('#pr-branch-search').fill('');
+        await page.locator('#pr-branch-options input[value="1"]').check();
+        assert.equal(await page.locator('#pr-branch-options input[value="2"]').isChecked(), false);
+        await page.getByRole('button', {name: 'Apply / Refresh'}).click();
+        await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        assert.deepEqual(new URL(page.url()).searchParams.getAll('branch_id'), ['1']);
+        assert.equal(new URL(page.url()).searchParams.has('branch_id_all'), false);
+        assert.equal(await page.locator('#pr-stat-pieces').innerText(), '16');
+        await page.reload();
+        await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        await page.waitForFunction(() => document.getElementById('pr-branch-caption').textContent === 'Shop 1');
+        assert.equal(await page.locator('#pr-branch-options input[value="1"]').isChecked(), true);
+        // Multiple checked branches are inclusions; clearing all never broadens the scope.
+        await page.locator('#pr-branch-picker summary').click();
+        await page.locator('#pr-branch-options input[value="2"]').check();
+        await page.getByRole('button', {name: 'Apply / Refresh'}).click();
+        await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        assert.deepEqual(new URL(page.url()).searchParams.getAll('branch_id'), ['1', '2']);
+        assert.equal(await page.locator('#pr-stat-pieces').innerText(), '40');
+        await page.locator('#pr-branch-options input[value="1"]').uncheck();
+        await page.locator('#pr-branch-options input[value="2"]').uncheck();
+        await page.getByRole('button', {name: 'Apply / Refresh'}).click();
+        assert.match(await page.locator('#pr-branch-options-status').innerText(), /Choose at least one branch/);
+        assert.equal(await page.locator('#pr-branch-options input:checked').count(), 0);
+        // Saved ABC exclusion links keep their scope until an explicit branch is chosen.
+        await page.goto(base + '/purchase-recommendation?start=2026-04-01&end=2026-06-29&lead_days=10&review_days=7&safety_days=5&branch_id_all=1&branch_id=2');
+        await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        assert.equal(await page.locator('#pr-stat-pieces').innerText(), '16');
+        await page.waitForSelector('#pr-branch-options input[value="2"]', {state: 'attached'});
+        await page.locator('#pr-branch-picker summary').click();
+        assert.equal(await page.locator('#pr-branch-options input[value="1"]').isChecked(), true);
+        assert.equal(await page.locator('#pr-branch-options input[value="2"]').isChecked(), false);
+        await page.locator('#pr-branch-options input[value="2"]').check();
+        await page.getByRole('button', {name: 'Apply / Refresh'}).click();
+        await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        assert.deepEqual(new URL(page.url()).searchParams.getAll('branch_id'), ['2']);
+        assert.equal(new URL(page.url()).searchParams.has('branch_id_all'), false);
+        assert.equal(await page.locator('#pr-stat-pieces').innerText(), '24');
+        // Detail pagination never changes full-selection totals.
+        await page.goto(base + '/purchase-recommendation?start=2026-04-01&end=2026-06-29&lead_days=10&review_days=7&safety_days=5&fixture_many=1');
+        await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        assert.equal(await page.locator('#pr-stat-pieces').innerText(), '854');
+        await page.locator('#pr-body tr').first().getByRole('button', {name: 'Inspect branches'}).click();
+        assert.equal(await page.locator('#pr-branch-body tr').count(), 50);
+        await page.getByRole('button', {name: 'Next', exact: true}).click();
+        await page.waitForFunction(() => document.getElementById('pr-branch-page-status').textContent === 'Page 2 of 2');
+        assert.equal(await page.locator('#pr-branch-body tr').count(), 11);
+        assert.equal(await page.locator('#pr-stat-pieces').innerText(), '854');
+        assert.match(await page.locator('#pr-branch-label').innerText(), /51–61 of 61/);
+        await page.getByRole('button', {name: 'Previous', exact: true}).click();
+        await page.waitForFunction(() => document.getElementById('pr-branch-page-status').textContent === 'Page 1 of 2');
+        assert.equal(await page.locator('#pr-branch-body tr').count(), 50);
         assert.deepEqual(errors, []);
     } finally {
         await browser?.close(); server.kill('SIGTERM');

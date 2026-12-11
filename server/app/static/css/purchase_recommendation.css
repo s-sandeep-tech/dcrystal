@@ -164,3 +164,28 @@
 }
 @keyframes pr-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .pr-state[data-state="loading"] .pr-state-icon svg { animation: none; } }
+/* Searchable branch scope and bounded detail pages. */
+#pr-branch-picker { border: 1px solid var(--pr-line); border-radius: 5px; background: var(--pr-surface); }
+#pr-branch-picker > summary { display: flex; justify-content: space-between; gap: 8px; padding: 7px 9px; cursor: pointer; font-size: 11px; list-style: none; }
+#pr-branch-picker > summary::-webkit-details-marker { display: none; }
+.pr-branch-picker-body { padding: 7px; border-top: 1px solid var(--pr-line); }
+#pr-branch-search { margin: 0 0 6px !important; }
+#pr-branch-options { max-height: 190px; overflow: auto; }
+#purchase-recommendation .pr-branch-choice { display: flex; align-items: center; gap: 7px; padding: 6px 3px; font-size: 10px; cursor: pointer; }
+#purchase-recommendation .pr-branch-choice input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none; display: inline-block;
+    width: 14px; height: 14px; padding: 0; margin: 0; flex-shrink: 0;
+    border: 1px solid var(--pr-muted); border-radius: 3px;
+    background: var(--pr-surface); cursor: pointer;
+}
+#purchase-recommendation .pr-branch-choice input[type="checkbox"]:checked {
+    border-color: #137fec; background: #137fec url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='m3 7 2.5 2.5L11 4' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat;
+}
+#purchase-recommendation .pr-branch-choice input[type="checkbox"]:indeterminate {
+    border-color: #137fec; background: #137fec url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7h8' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/12px no-repeat;
+}
+.pr-branch-all { font-weight: 600; border-bottom: 1px solid var(--pr-line); margin-bottom: 3px; }
+#pr-branch-options-status { margin: 7px 0 0 !important; font-size: 9px; }
+#purchase-recommendation .pr-branch-retry { padding: 3px 0; border: 0; background: none; color: var(--pr-accent); font-size: 10px; }
+.pr-branch-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid var(--pr-line); font-size: 10px; color: var(--pr-muted); }
+.pr-branch-pagination > div { display: flex; gap: 7px; }.pr-branch-pagination button:disabled { opacity: .45; }

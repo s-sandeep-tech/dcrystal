@@ -48,6 +48,38 @@ def purchase_recommendation_page():
     return render_template('purchase_recommendation.html', start=start, end=end, unread_count=0)
 
 
+@dashboard_bp.route('/api/purchase-recommendation/branches')
+@require_report_access(REPORT)
+@require_report_access('/sales-xyz-drilldown')
+@require_report_access(PURCHASE_PLAN)
+def purchase_recommendation_branches():
+    try:
+        filters, settings, _ = report.parse_request(request.args)
+        # Clear caller choice BEFORE restoring the user's permitted branch scope.
+        filters['selections'].pop('branch_id', None)
+        filters['all_selections'].pop('branch_id', None)
+        apply_visibility(filters)
+        warning = None
+        try:
+            with abc.source_cursor() as cur:
+                options = report.branch_options(cur, filters, settings)
+        except Exception:
+            current_app.logger.warning('Purchase recommendation branch names: using synced stock fallback')
+            options = report.local_branch_options(filters)
+            warning = 'Branch names from synced stock. Live sales branch lookup is unavailable; product filters may reduce the actual results.'
+        response = jsonify(data={'options': options, 'warning': warning})
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    except PermissionError as error:
+        return jsonify(message=str(error)), 401
+    except ValueError as error:
+        return jsonify(message=str(error)), 400
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception('Purchase recommendation branch options failed')
+        return jsonify(message='Branch names are temporarily unavailable. Retry the branch list.'), 503
+
+
 @dashboard_bp.route('/api/purchase-recommendation')
 @require_report_access(REPORT)
 @require_report_access('/sales-xyz-drilldown')
@@ -55,6 +87,7 @@ def purchase_recommendation_page():
 def purchase_recommendation_data():
     try:
         filters, settings, parent = report.parse_request(request.args)
+        branch_row, branch_page = report.parse_branch_page(request.args, filters, parent)
         apply_visibility(filters)
         with abc.source_cursor() as cur:
             sales = report.fetch_sales(cur, filters, settings)
@@ -64,7 +97,8 @@ def purchase_recommendation_data():
             db.session.rollback()
             current_app.logger.exception('Purchase recommendation stock read failed')
             stock, stock_date, stock_error = [], None, 'Stock source unavailable. Stock and purchase quantities cannot be calculated.'
-        data = report.build_report(sales, stock, filters, settings, parent, stock_date, stock_error)
+        data = report.build_report(sales, stock, filters, settings, parent, stock_date, stock_error,
+                                   branch_row=branch_row, branch_page=branch_page)
         response = jsonify(data=data)
         response.headers['Cache-Control'] = 'no-store'
         return response

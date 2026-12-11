@@ -24,10 +24,29 @@ def page():
 @app.get('/api/purchase-recommendation', endpoint='dashboard.purchase_recommendation_data')
 def data():
     filters, settings, parent = report.parse_request(request.args)
+    branch_row, branch_page = report.parse_branch_page(request.args, filters, parent)
     a = sales_row(filters)
     b = sales_row(filters, product='2', pieces=5, weight=40)
-    return jsonify(data=report.build_report([a, b], [stock_row(a), stock_row(b, 0, 0)], filters, settings, parent,
-                                            '2026-12-01T10:00:00'))
+    c = sales_row(filters, branch='2', pieces=90, weight=720)
+    d = sales_row(filters, branch='2', product='2', pieces=5, weight=40)
+    sales = [a, b, c, d]
+    stock = [stock_row(a), stock_row(b, 0, 0), stock_row(c, 0, 0), stock_row(d, 0, 0)]
+    if request.args.get('fixture_many') == '1':
+        sales = [sales_row(filters, branch=str(i)) for i in range(1, 62)]
+        stock = [stock_row(row) for row in sales]
+    if 'branch_id' in filters['selections']:
+        sales = [r for r in sales if r['branch_id'] in filters['selections']['branch_id']]
+        stock = [r for r in stock if r['branch_id'] in filters['selections']['branch_id']]
+    elif 'branch_id' in filters['all_selections']:
+        sales = [r for r in sales if r['branch_id'] not in filters['all_selections']['branch_id']]
+        stock = [r for r in stock if r['branch_id'] not in filters['all_selections']['branch_id']]
+    return jsonify(data=report.build_report(sales, stock, filters, settings, parent,
+                                            '2026-12-01T10:00:00', branch_row=branch_row, branch_page=branch_page))
+
+
+@app.get('/api/purchase-recommendation/branches')
+def branches():
+    return jsonify(data={'options': [{'value': '1', 'label': 'Shop 1'}, {'value': '2', 'label': 'Shop 2'}], 'warning': None})
 
 
 @app.get('/sales-xyz-drilldown')

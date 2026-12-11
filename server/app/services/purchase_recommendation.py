@@ -4,6 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_CEILING
 from math import isfinite
 import os
+import json
 
 from sqlalchemy import text
 
@@ -11,7 +12,8 @@ from app.extensions import db
 from app.services import sales_xyz_drilldown as abc
 from app.services.sales_stock_composition_analysis_for_purchase_plan import compute_ratio, compute_turn_ratio
 
-MAX_LEAVES = 20000
+MAX_LEAVES = 500000
+BRANCH_PAGE_SIZE = 50
 STOCK_TABLE = 'provision_stock_raw_snapshot'
 STOCK_MEASURES = ('in_shop_pcs', 'in_shop_wt', 'prov_pieces', 'prov_gr_wt',
                   'in_transit', 'in_transit_wt', 'order_only', 'order_only_wt', 'req_only')
@@ -86,6 +88,49 @@ def normal_id(value, field):
     return str(value)
 
 
+def branch_options(cur, filters, settings):
+    """Respect current server visibility and filters, excluding branch choice itself."""
+    required = {'branch_id', 'location_name', 'trans_type', 'trans_date', 'date', 'make', 'section'}
+    required.update(filters['selections'])
+    required.update(filters['all_selections'])
+    required.update(filters.get('owner_visibility', {}).get('columns', []))
+    abc.validate_columns(cur, required)
+    broad = deepcopy(filters)
+    broad['start'] = min(filters['start'], settings['demand_start'])
+    broad['end'] = max(filters['end'], settings['demand_end'])
+    where, params = abc.where_clause(broad)
+    cur.execute(f'''SELECT branch_id::text AS value,
+        COALESCE(MIN(NULLIF(BTRIM(location_name::text), '')), branch_id::text) AS label
+        FROM {abc.SOURCE} WHERE {where} AND branch_id IS NOT NULL
+        GROUP BY branch_id::text ORDER BY label, value''', params)
+    return [dict(row) for row in cur.fetchall()]
+
+
+def local_branch_options(filters):
+    """Fallback names from synced stock, with the same branch authority scope."""
+    if filters.get('owner_visibility', {}).get('columns'):
+        return []  # Local stock cannot enforce owner visibility.
+    conditions, params = ['branch_id IS NOT NULL'], {}
+    for field, column in (('branch_id', 'branch_id'), ('branch_type', 'branch_type'), ('state_name', 'state')):
+        values = filters['selections'].get(field, filters['all_selections'].get(field, []))
+        keys = []
+        for value in values:
+            name = f'p{len(params)}'
+            params[name] = value
+            keys.append(':' + name)
+        if field in filters['all_selections']:
+            conditions.append(f'"{column}" IS NOT NULL')
+            if keys:
+                conditions.append(f'CAST("{column}" AS TEXT) NOT IN ({", ".join(keys)})')
+        elif keys:
+            conditions.append(f'CAST("{column}" AS TEXT) IN ({", ".join(keys)})')
+    rows = db.session.execute(text(f'''SELECT CAST(branch_id AS TEXT) AS value,
+        COALESCE(MIN(NULLIF(TRIM(location), '')), CAST(branch_id AS TEXT)) AS label
+        FROM {STOCK_TABLE} WHERE {" AND ".join(conditions)}
+        GROUP BY branch_id ORDER BY label, value'''), params).mappings().all()
+    return [dict(row) for row in rows]
+
+
 def fetch_sales(cur, filters, settings):
     dims = dimensions(filters)
     required = {'branch_id', 'location_name', 'pieces', 'gross_weight', 'turn_over', 'tsk',
@@ -131,7 +176,7 @@ def fetch_sales(cur, filters, settings):
                 f'GROUP BY {", ".join(groups)} LIMIT {MAX_LEAVES + 1}', metric_params + params)
     rows = cur.fetchall()
     if len(rows) > MAX_LEAVES:
-        raise abc.SourceDataError('Too many branch/product combinations. Narrow the ABC filters.')
+        raise abc.SourceDataError('This selection exceeds 500,000 branch/product combinations. Choose branches in Planning inputs or narrow the product filters.')
     if any(r['invalid_rows'] for r in rows):
         raise abc.SourceDataError('Source turnover is missing or sales-return signs differ from configuration.')
     if any(not isfinite(float(r[key])) for r in rows for key in ('pieces', 'weight', 'turnover', 'tsk')):
@@ -199,7 +244,7 @@ def fetch_stock(filters):
                                   f'WHERE {" AND ".join(conditions)} GROUP BY {", ".join(groups)} '
                                   f'LIMIT {MAX_LEAVES + 1}'), params).mappings().all()
     if len(rows) > MAX_LEAVES:
-        raise abc.SourceDataError('Too many stock combinations. Narrow the ABC filters.')
+        raise abc.SourceDataError('This selection exceeds 500,000 stock combinations. Choose branches in Planning inputs or narrow the product filters.')
     if not rows:
         return [], None, 'No matching physical stock records. Available stock is unknown, not zero.'
     oldest = min((str(r['oldest_update']) for r in rows if r['oldest_update'] is not None), default=None)
@@ -270,32 +315,83 @@ SUM_FIELDS = ('demand_pieces', 'demand_weight', 'daily_pieces', 'daily_weight', 
               'suggested_weight', *STOCK_MEASURES[2:])
 
 
+class Summary:
+    """Accumulate exact leaf totals without retaining every calculated leaf."""
+    def __init__(self):
+        self.values = dict.fromkeys(SUM_FIELDS, 0.)
+        self.flags = set()
+        self.actions = set()
+        self.count = 0
+        self.incomplete = 0
+
+    def add(self, leaf):
+        self.count += 1
+        self.incomplete += leaf['suggested_pieces'] is None
+        self.flags.update(leaf['flags'])
+        self.actions.add(leaf['action'])
+        for key in SUM_FIELDS:
+            value = leaf[key]
+            self.values[key] = self.values[key] + value if self.values[key] is not None and value is not None else None
+
+    def finish(self, settings):
+        result = dict(self.values)
+        for target, numerator, denominator in (
+            ('cover_days', 'available_pieces', 'daily_pieces'),
+            ('weight_cover_days', 'available_weight', 'daily_weight'),
+            ('average_piece_weight', 'demand_weight', 'demand_pieces'),
+        ):
+            result[target] = result[numerator] / result[denominator] if result[numerator] is not None and result[denominator] else None
+        policy = [settings[k] for k in ('lead_days', 'review_days', 'safety_days')]
+        result.update(
+            target_cover_days=float(sum(policy)) if all(v is not None for v in policy) else None,
+            flags=sorted(self.flags), action=next(iter(self.actions)) if len(self.actions) == 1 else 'Mixed — inspect branches',
+            provisional=True, confirmed_incoming=None, branch_count=self.count, incomplete_count=self.incomplete,
+        )
+        return result
+
+
 def summarize(leaves, settings):
-    result = {}
-    for key in SUM_FIELDS:
-        values = [leaf[key] for leaf in leaves]
-        result[key] = sum(values) if all(v is not None for v in values) else None
-    for target, numerator, denominator in (
-        ('cover_days', 'available_pieces', 'daily_pieces'),
-        ('weight_cover_days', 'available_weight', 'daily_weight'),
-        ('average_piece_weight', 'demand_weight', 'demand_pieces'),
-    ):
-        result[target] = result[numerator] / result[denominator] if result[numerator] is not None and result[denominator] else None
-    policy = [settings[k] for k in ('lead_days', 'review_days', 'safety_days')]
-    result['target_cover_days'] = float(sum(policy)) if all(v is not None for v in policy) else None
-    result['flags'] = sorted({flag for leaf in leaves for flag in leaf['flags']})
-    result['action'] = leaves[0]['action'] if len({leaf['action'] for leaf in leaves}) == 1 else 'Mixed — inspect branches'
-    result['provisional'] = True
-    result['confirmed_incoming'] = None
-    result['branch_count'] = len(leaves)
-    result['incomplete_count'] = sum(leaf['suggested_pieces'] is None for leaf in leaves)
-    return result
+    summary = Summary()
+    for leaf in leaves:
+        summary.add(leaf)
+    return summary.finish(settings)
 
 
-def build_report(sales_rows, stock_rows, filters, settings, parent=(), stock_date=None, stock_error=None):
+def parse_branch_page(args, filters, parent):
+    try:
+        page = int(args.get('branch_page', '1'))
+        if page < 1 or page > 10000:
+            raise ValueError()
+        raw = args.get('branch_row')
+        if raw is None:
+            if page != 1:
+                raise ValueError()
+            return None, page
+        row = json.loads(raw)
+        levels = abc.HIERARCHIES[filters['hierarchy']]
+        if len(parent) == len(levels):
+            if not isinstance(row, list) or len(row) != 2:
+                raise ValueError()
+            if any(v is not None and (not isinstance(v, str) or len(v) > 200) for v in row):
+                raise ValueError()
+        elif row is not None:
+            if not isinstance(row, str) or len(row) > 200:
+                raise ValueError()
+            row = normal_id(row, levels[len(parent)][0])
+        return json.dumps(row, separators=(',', ':')), page
+    except (ValueError, TypeError):
+        raise ValueError('Invalid branch detail page.') from None
+
+
+def build_report(sales_rows, stock_rows, filters, settings, parent=(), stock_date=None, stock_error=None,
+                 *, branch_row=None, branch_page=1):
     dims = dimensions(filters)
     levels = abc.HIERARCHIES[filters['hierarchy']]
     positions = {dim[0]: i for i, dim in enumerate(dims)}
+    normalized_parent = tuple(normal_id(value, levels[i][0]) for i, value in enumerate(parent))
+    depth = len(parent)
+    ancestors = [{'label': 'Unavailable product group', 'path': list(normalized_parent[:i])}
+                 for i in range(1, depth + 1)]
 
     def key(row):
         return (row['branch_id'], *(normal_id(row[f'd{i}'], dim[0]) for i, dim in enumerate(dims)))
@@ -305,20 +401,21 @@ def build_report(sales_rows, stock_rows, filters, settings, parent=(), stock_dat
         for row in rows:
             identity = key(row)
             if identity not in result:
-                result[identity] = dict(row)
+                result[identity] = row
                 continue
-            # Numeric weight ranges can arrive with different text scales.
-            # Merge equivalent keys instead of overwriting their quantities.
-            existing = result[identity]
+            # Copy only colliding normalized keys; never mutate caller rows.
+            existing = dict(result[identity])
             for metric in metrics:
                 left, right = existing.get(metric), row.get(metric)
                 existing[metric] = left + right if left is not None and right is not None else None
+            result[identity] = existing
         return result
 
     sales = indexed(sales_rows, ('pieces', 'weight', 'turnover', 'tsk', 'demand_pieces', 'demand_weight', 'missing_demand', 'invalid_rows'))
     stock = indexed(stock_rows, STOCK_MEASURES)
-    if len(sales.keys() | stock.keys()) > MAX_LEAVES:
-        raise abc.SourceDataError('Too many combined stock/sales combinations. Narrow the filters.')
+    identities = sales.keys() | stock.keys()
+    if len(identities) > MAX_LEAVES:
+        raise abc.SourceDataError('This selection exceeds 500,000 combined stock/sales combinations. Choose branches in Planning inputs or narrow the product filters.')
     nodes = {}
     warnings = list(BASE_WARNINGS)
     if stock_error:
@@ -329,66 +426,73 @@ def build_report(sales_rows, stock_rows, filters, settings, parent=(), stock_dat
         age = (abc.defaults()[1] - datetime.fromisoformat(stock_date).date()).days
         if age > 1:
             warnings.append(f'Oldest matching stock row update is {age} days old. Verify current stock before using quantities.')
-    all_leaves = []
-    for identity in sorted(sales.keys() | stock.keys(), key=str):
+    overall = Summary()
+    for identity in sorted(identities, key=str):
         s, st = sales.get(identity), stock.get(identity)
         row = s or st
         if any(part is None for part in identity):
-            st = None  # Unspecified identifiers are not a verified cross-source match.
+            st = None
         leaf = calculate_leaf(s, st, settings)
-        leaf.update(branch_id=row['branch_id'], branch_label=row.get('branch_label') or 'Unspecified')
-        leaf['product_label'] = ' / '.join(str(row.get(f'l{i}') or row.get(f'd{i}') or 'Unspecified') for i in range(len(dims)))
-        all_leaves.append(leaf)
-        hierarchy_path = [identity[1 + positions[dim[0]]] for dim in levels]
-        detail = tuple(identity[1 + positions[dim[0]]] for dim in abc.DETAILS)
-        for depth in range(len(levels) + 1):
-            path = tuple(hierarchy_path[:depth + 1]) if depth < len(levels) else (*hierarchy_path, detail)
-            if depth < len(levels):
-                pos = positions[levels[depth][0]]
-                label = row.get(f'l{pos}') or row[f'd{pos}'] or 'Unspecified'
-            else:
-                label = ' / '.join(row.get(f'l{positions[d[0]]}') or 'Unspecified' for d in abc.DETAILS)
-            node = nodes.setdefault(path, {'id': path[-1], 'label': str(label), 'path': list(path),
-                                           'pieces': 0., 'weight': 0., 'turnover': 0., 'profit': 0., 'tsk': 0., '_leaves': []})
-            for metric in ('pieces', 'weight', 'turnover', 'tsk'):
-                node[metric] += float((s or {}).get(metric, 0))
-            node['profit'] = node['tsk']
-            node['_leaves'].append(leaf)
-    total_demand_weight = sum(l['demand_weight'] or 0 for l in all_leaves)
-    total_stock_weight = sum(l['available_weight'] or 0 for l in all_leaves)
-    total_provision = sum(l['prov_gr_wt'] or 0 for l in all_leaves)
-    complete_demand = all(l['demand_weight'] is not None for l in all_leaves)
-    complete_stock = all(l['available_weight'] is not None for l in all_leaves)
-    complete_provision = all(l['prov_gr_wt'] is not None for l in all_leaves)
-    siblings = {}
-    for path, node in nodes.items():
-        siblings.setdefault(path[:-1], []).append(node)
-    # Classify against the full sibling set before applying the selected path.
-    for group in siblings.values():
-        abc.assign_categories(group)
-    for node in nodes.values():
-        leaves = node.pop('_leaves')
-        node.update(summarize(leaves, settings))
-        node['branches'] = leaves
-        node['sales_share'] = compute_ratio(node['demand_weight'], total_demand_weight) if complete_demand else None
-        node['stock_share'] = compute_ratio(node['available_weight'], total_stock_weight) if complete_stock else None
-        node['provision_share'] = compute_ratio(node['prov_gr_wt'], total_provision) if complete_provision else None
+        overall.add(leaf)
+        hierarchy_path = tuple(identity[1 + positions[dim[0]]] for dim in levels)
+        for i in range(1, depth + 1):
+            if hierarchy_path[:i] == normalized_parent[:i]:
+                pos = positions[levels[i - 1][0]]
+                ancestors[i - 1]['label'] = str(row.get(f'l{pos}') or row[f'd{pos}'] or 'Unspecified')
+        # Build only the requested sibling level, not the whole expanded tree.
+        if hierarchy_path[:depth] != normalized_parent:
+            continue
+        if depth < len(levels):
+            path = hierarchy_path[:depth + 1]
+            pos = positions[levels[depth][0]]
+            label = row.get(f'l{pos}') or row[f'd{pos}'] or 'Unspecified'
+        else:
+            detail = tuple(identity[1 + positions[dim[0]]] for dim in abc.DETAILS)
+            path = (*hierarchy_path, detail)
+            label = ' / '.join(row.get(f'l{positions[d[0]]}') or 'Unspecified' for d in abc.DETAILS)
+        node = nodes.get(path)
+        if node is None:
+            if len(nodes) >= abc.MAX_SIBLINGS:
+                raise abc.SourceDataError('Too many product groups at this level. Select branches or narrow the product filters.')
+            node = nodes[path] = {
+                'id': path[-1], 'label': str(label), 'path': list(path),
+                'pieces': 0., 'weight': 0., 'turnover': 0., 'profit': 0., 'tsk': 0.,
+                '_summary': Summary(), 'branches': [],
+                'branch_page': branch_page if json.dumps(path[-1], separators=(',', ':')) == branch_row else 1,
+            }
+        for metric in ('pieces', 'weight', 'turnover', 'tsk'):
+            node[metric] += float((s or {}).get(metric, 0))
+        node['profit'] = node['tsk']
+        offset = (node['branch_page'] - 1) * BRANCH_PAGE_SIZE
+        index = node['_summary'].count
+        node['_summary'].add(leaf)
+        if offset <= index < offset + BRANCH_PAGE_SIZE:
+            leaf.update(branch_id=row['branch_id'], branch_label=row.get('branch_label') or 'Unspecified')
+            leaf['product_label'] = ' / '.join(str(row.get(f'l{i}') or row.get(f'd{i}') or 'Unspecified') for i in range(len(dims)))
+            node['branches'].append(leaf)
+    total = overall.finish(settings) if overall.count else None
+    rows = list(nodes.values())
+    abc.assign_categories(rows)
+    for node in rows:
+        summary = node.pop('_summary')
+        node.update(summary.finish(settings))
+        node['branches_total'] = summary.count
+        node['branch_pages'] = max(1, (summary.count + BRANCH_PAGE_SIZE - 1) // BRANCH_PAGE_SIZE)
+        if node['branch_page'] > node['branch_pages']:
+            raise ValueError('Branch detail page is out of range.')
+        node['sales_share'] = compute_ratio(node['demand_weight'], total['demand_weight'])
+        node['stock_share'] = compute_ratio(node['available_weight'], total['available_weight'])
+        node['provision_share'] = compute_ratio(node['prov_gr_wt'], total['prov_gr_wt'])
         node['mix_gap'] = node['sales_share'] - node['stock_share'] if node['sales_share'] is not None and node['stock_share'] is not None else None
         node['provision_shortfall'] = max(0, node['prov_pieces'] - node['available_pieces']) if node['prov_pieces'] is not None and node['available_pieces'] is not None else None
         annual = node['demand_weight'] * 365 / settings['days'] if node['demand_weight'] is not None else None
         node['provision_turn'] = compute_turn_ratio(annual, node['prov_gr_wt'])
         node['shop_turn'] = compute_turn_ratio(annual, node['available_weight'])
-        # ABC weight follows the existing report's kg convention.
         node['weight'] /= 1000
-    normalized_parent = tuple(normal_id(value, levels[i][0]) for i, value in enumerate(parent))
-    rows = siblings.get(normalized_parent, [])
-    total = summarize(all_leaves, settings) if all_leaves else None
     return {
-        'rows': rows, 'total': total,
-        'ancestors': [{'label': nodes[normalized_parent[:i]]['label'] if normalized_parent[:i] in nodes else 'Unavailable product group',
-                       'path': list(normalized_parent[:i])} for i in range(1, len(normalized_parent) + 1)],
-        'level': levels[len(parent)][2] if len(parent) < len(levels) else 'Type / Wide Range',
-        'leaf': len(parent) == len(levels), 'warnings': warnings,
+        'rows': rows, 'total': total, 'ancestors': ancestors,
+        'level': levels[depth][2] if depth < len(levels) else 'Type / Wide Range',
+        'leaf': depth == len(levels), 'warnings': warnings,
         'stock_date': stock_date, 'abc_start': filters['start'].isoformat(), 'abc_end': filters['end'].isoformat(),
         'settings': {k: (v.isoformat() if isinstance(v, date) else float(v) if isinstance(v, Decimal) else v) for k, v in settings.items()},
         'comparison_scope': 'Overall filtered demand/stock for composition; siblings within each parent for ABC.',
