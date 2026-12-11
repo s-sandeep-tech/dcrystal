@@ -97,7 +97,23 @@
         for (const [id, key, type] of [
             ['pieces', 'suggested_pieces', 'int'], ['weight', 'suggested_weight', 'kg'],
             ['cover', 'cover_days'], ['review', 'incomplete_count', 'int'],
-        ]) document.getElementById(`pr-stat-${id}`).textContent = total ? display(total[key], type) : '—';
+        ]) {
+            const stat = document.getElementById(`pr-stat-${id}`);
+            stat.textContent = total ? display(total[key], type) : '—';
+            stat.title = total?.flags?.join(' ') || '';
+        }
+        const issues = total?.data_issue_counts || {};
+        const reason = total?.stock_unmatched_count ? `${total.stock_unmatched_count} unresolved stock ${total.stock_unmatched_count === 1 ? 'match' : 'matches'}`
+            : issues.stock_quantity ? `${issues.stock_quantity} stock quantities missing`
+            : issues.stock_invalid ? 'Physical stock quantities are invalid'
+            : issues.policy ? 'Enter all three planning day inputs'
+            : issues.demand ? 'Sales quantities are incomplete' : 'Inspect branch details for the cause';
+        document.getElementById('pr-stat-pieces-note').textContent = total?.suggested_pieces == null && total ? reason : 'pieces · provisional';
+        document.getElementById('pr-stat-weight-note').textContent = total?.suggested_weight == null && total
+            ? issues.weight && total.suggested_pieces != null ? 'Sold weight per piece is unavailable' : reason : 'kg · gross weight';
+        document.getElementById('pr-stat-cover-note').textContent = total?.cover_days == null && total
+            ? total.available_pieces == null ? 'Stock quantities or matching incomplete' : 'No valid daily demand to divide by'
+            : 'days · overall aggregate';
     }
     function decorateMetric(td, key, value) {
         if (value == null) td.classList.add('pr-unknown');
@@ -110,7 +126,9 @@
         if (row.action.startsWith('Urgent')) badge.classList.add('pr-action-urgent');
         else if (row.action.startsWith('Reorder') || row.action === 'Data review') badge.classList.add('pr-action-warning');
         td.replaceChildren(badge);
-        td.append(node('small', row.flags.length ? row.flags.join(' ') : 'Provisional: reservations, receipts and supplier constraints unverified.'));
+        const counts = Object.entries(row.data_issue_counts || {}).map(([code, count]) => `${count} × ${data?.issue_labels?.[code] || code}`).join(' · ');
+        td.append(node('small', counts || (row.flags.length ? row.flags.join(' ') : 'Provisional: reservations, receipts and supplier constraints unverified.')));
+        if (row.flags.length) td.title = row.flags.join(' ');
     }
     function renderBranchOptions() {
         const focusedValue = document.activeElement?.closest('#pr-branch-options input')?.value;
@@ -275,6 +293,14 @@
                 else {
                     td.textContent = display(row[key], type);
                     decorateMetric(td, key, row[key]);
+                    const reported = key === 'available_pieces' ? row.reported_stock_pieces
+                        : key === 'available_weight' ? row.reported_stock_weight : null;
+                    if (row[key] == null && reported != null) {
+                        td.classList.remove('pr-unknown');
+                        td.textContent = display(reported, type);
+                        td.append(node('small', 'Reported stock; matching incomplete'));
+                        td.title = 'This is the stock source total for this group. It is not substituted for unmatched product stock in purchase calculations.';
+                    }
                     if (type === 'status') actionCell(td, row);
                 }
                 tr.append(td);
@@ -390,8 +416,6 @@
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && mobile.matches && !settings.hidden) { setPanel(false); settingsToggle.focus(); }
     });
-    document.getElementById('pr-guide-open').addEventListener('click', () => document.getElementById('pr-guide').showModal());
-    document.getElementById('pr-guide-close').addEventListener('click', () => document.getElementById('pr-guide').close());
     document.getElementById('pr-assumptions-open').addEventListener('click', () => assumptions.showModal());
     document.getElementById('pr-assumptions-close').addEventListener('click', () => assumptions.close());
     retry.addEventListener('click', () => load());

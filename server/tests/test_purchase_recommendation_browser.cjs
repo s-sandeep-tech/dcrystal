@@ -40,16 +40,16 @@ test('browser: ABC links, branch filter/pagination, scenarios, gaps, retry, mobi
         assert.equal(await page.locator('#pr-branch-options input[value="1"]').isChecked(), true);
         assert.equal(await page.locator('#pr-branch-options input[value="1"]').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(19, 127, 236)');
         assert.notEqual(await page.locator('#pr-branch-options input[value="1"]').evaluate(el => getComputedStyle(el).backgroundImage), 'none');
-        await page.getByRole('button', {name: 'Planning assumptions', exact: true}).click();
+        assert.equal(await page.locator('.pr-header button[aria-haspopup="dialog"]').count(), 1);
+        await page.getByRole('button', {name: 'Report information', exact: true}).click();
         assert.equal(await page.locator('#pr-assumptions').evaluate(el => el.open), true);
         assert.match(await page.locator('#pr-warnings').innerText(), /Provisional scenario/);
+        assert.match(await page.locator('#pr-assumptions').innerText(), /Calculation details/);
+        assert.match(await page.locator('#pr-assumptions').innerText(), /Daily demand/);
         await screenshot('purchase-recommendation-assumptions');
-        await page.getByRole('button', {name: 'Close planning assumptions'}).click();
+        await page.getByRole('button', {name: 'Close report information'}).click();
         assert.match(await page.locator('#pr-body').innerText(), /Unknown/);
         assert.equal(await page.locator('h1').evaluate(el => getComputedStyle(el).fontSize), '15px');
-        await page.getByRole('button', {name: 'Calculation guide', exact: true}).click();
-        assert.equal(await page.locator('#pr-guide').evaluate(el => el.open), true);
-        await page.getByRole('button', {name: 'Close calculation guide'}).click();
         await page.getByRole('button', {name: 'Planning inputs', exact: true}).click();
         assert.equal(await page.locator('#pr-settings').isVisible(), false);
         await page.getByRole('button', {name: 'Planning inputs', exact: true}).click();
@@ -204,6 +204,14 @@ test('browser: ABC links, branch filter/pagination, scenarios, gaps, retry, mobi
         await page.getByRole('button', {name: 'Previous', exact: true}).click();
         await page.waitForFunction(() => document.getElementById('pr-branch-page-status').textContent === 'Page 1 of 2');
         assert.equal(await page.locator('#pr-branch-body tr').count(), 50);
+        await page.getByRole('button', {name: 'Close', exact: true}).click();
+        await page.goto(base + '/purchase-recommendation?start=2026-04-01&end=2026-06-29&lead_days=10&review_days=7&safety_days=5&branch_id=1&fixture_unmatched=1');
+        await page.waitForSelector('#pr-table-wrap:not([hidden])');
+        assert.equal(await page.locator('#pr-stat-pieces').innerText(), 'Unknown');
+        assert.match(await page.locator('#pr-stat-pieces-note').innerText(), /1 unresolved stock match/);
+        assert.match(await page.locator('#pr-body tr').first().innerText(), /Reported stock; matching incomplete/);
+        assert.match(await page.locator('#pr-body tr').first().innerText(), /Stock row not matched/);
+        await screenshot('purchase-recommendation-stock-diagnostics');
         assert.deepEqual(errors, []);
     } finally {
         await browser?.close(); server.kill('SIGTERM');

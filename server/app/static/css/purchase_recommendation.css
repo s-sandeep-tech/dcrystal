@@ -71,7 +71,7 @@
 .pr-stat-label { display: block; font-size: 10px; color: var(--pr-muted); font-weight: 500; }
 .pr-stat strong { display: block; margin: 3px 0; font-size: 22px; line-height: 1.2; letter-spacing: -.03em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pr-stat small { display: block; color: var(--pr-muted); font-size: 9px; }
-#pr-assumptions { width: min(480px, calc(100vw - 32px)); }
+#pr-assumptions { width: min(520px, calc(100vw - 32px)); }
 #purchase-recommendation #pr-assumptions-open { width: 23px; min-height: 23px; padding: 2px; border: 0; background: transparent; color: var(--pr-muted); }
 #purchase-recommendation #pr-assumptions-open:hover { color: var(--pr-accent); background: var(--pr-accent-soft); }
 .pr-assumptions-content { padding: 14px 18px; max-height: 65vh; overflow: auto; }
@@ -153,7 +153,10 @@
 .pr-dialog::backdrop { background: #0f172a77; }
 .pr-dialog-header { justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--pr-line); }
 .pr-dialog-header h2 { font-size: 13px; font-weight: 600; }
-#pr-guide { width: min(500px, calc(100vw - 32px)); }.pr-guide-content { padding: 16px 18px; font-size: 11px; line-height: 1.8; }.pr-guide-content > p + p { margin-top: 14px !important; }.pr-guide-content strong { display: block; color: var(--pr-text); font-weight: 600; }.pr-guide-content > p { color: var(--pr-muted); }
+.pr-info-section-heading { font-size: 12px; font-weight: 600; margin-bottom: 10px !important; }
+.pr-info-calculations { border-top: 1px solid var(--pr-line); margin-top: 16px; padding-top: 14px; font-size: 11px; line-height: 1.8; color: var(--pr-muted); }
+.pr-info-calculations p + p { margin-top: 12px !important; }
+.pr-info-calculations strong { display: block; color: var(--pr-text); font-weight: 600; }
 #pr-branches { width: min(1420px, calc(100vw - 32px)); }#pr-branch-label { padding: 12px 18px; font-size: 10px; color: var(--pr-muted); }.pr-branch-scroll { overflow: auto; max-height: 65vh; }
 @container (max-width: 1100px) { .pr-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }.pr-toolbar { flex-wrap: wrap; }.pr-table-controls { flex: 1; justify-content: flex-end; } }
 @media (max-width: 760px) {

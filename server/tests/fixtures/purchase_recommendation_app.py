@@ -31,6 +31,10 @@ def data():
     d = sales_row(filters, branch='2', product='2', pieces=5, weight=40)
     sales = [a, b, c, d]
     stock = [stock_row(a), stock_row(b, 0, 0), stock_row(c, 0, 0), stock_row(d, 0, 0)]
+    if request.args.get('fixture_unmatched') == '1':
+        index = next(i for i, dim in enumerate(report.dimensions(filters)) if dim[0] == 'type_id')
+        stock[0][f'd{index}'] = '2'
+        stock[0][f'l{index}'] = 'Different current stock type'
     if request.args.get('fixture_many') == '1':
         sales = [sales_row(filters, branch=str(i)) for i in range(1, 62)]
         stock = [stock_row(row) for row in sales]

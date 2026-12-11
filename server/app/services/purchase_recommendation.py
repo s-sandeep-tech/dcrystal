@@ -14,6 +14,16 @@ from app.services.sales_stock_composition_analysis_for_purchase_plan import comp
 
 MAX_LEAVES = 500000
 BRANCH_PAGE_SIZE = 50
+ISSUE_LABELS = {
+    'stock_unmatched': 'Stock row not matched',
+    'stock_identifiers': 'Missing branch/product identifiers',
+    'stock_source': 'Stock source unavailable',
+    'stock_quantity': 'Missing in-shop stock quantity',
+    'stock_invalid': 'Invalid physical stock',
+    'demand': 'Missing or invalid demand quantity',
+    'policy': 'Missing lead time, review interval or safety days',
+    'weight': 'Missing sold weight per piece',
+}
 STOCK_TABLE = 'provision_stock_raw_snapshot'
 STOCK_MEASURES = ('in_shop_pcs', 'in_shop_wt', 'prov_pieces', 'prov_gr_wt',
                   'in_transit', 'in_transit_wt', 'order_only', 'order_only_wt', 'req_only')
@@ -85,7 +95,17 @@ def normal_id(value, field):
             return str(number.normalize())
         except (InvalidOperation, ValueError):
             raise ValueError('Invalid weight range identifier.') from None
-    return str(value)
+    value = str(value).strip()
+    if not value:
+        return None
+    if field.endswith('_id'):
+        try:
+            number = Decimal(value)
+            if number.is_finite() and number == number.to_integral_value():
+                return str(int(number))
+        except InvalidOperation:
+            pass
+    return value
 
 
 def branch_options(cur, filters, settings):
@@ -116,7 +136,7 @@ def local_branch_options(filters):
         keys = []
         for value in values:
             name = f'p{len(params)}'
-            params[name] = value
+            params[name] = normal_id(value, field) if field.endswith('_id') else value
             keys.append(':' + name)
         if field in filters['all_selections']:
             conditions.append(f'"{column}" IS NOT NULL')
@@ -211,7 +231,7 @@ def fetch_stock(filters):
         names = []
         for value in values:
             name = f'p{len(params)}'
-            params[name] = value
+            params[name] = normal_id(value, field) if field.endswith('_id') else value
             names.append(':' + name)
         col = f'CAST("{column}" AS TEXT)'
         if field == 'range_weight':
@@ -251,7 +271,7 @@ def fetch_stock(filters):
     return [dict(r) for r in rows], oldest, None
 
 
-def calculate_leaf(sales, stock, settings):
+def calculate_leaf(sales, stock, settings, *, stock_issue=None):
     sales = sales or {}
     missing = bool(sales.get('missing_demand'))
     dp = float(sales.get('demand_pieces', 0)) if not missing else None
@@ -259,20 +279,30 @@ def calculate_leaf(sales, stock, settings):
     available = float(stock['in_shop_pcs']) if stock and stock['in_shop_pcs'] is not None else None
     weight = float(stock['in_shop_wt']) if stock and stock['in_shop_wt'] is not None else None
     flags = []
+    issues = []
     if dp is None or dw is None or not isfinite(dp) or not isfinite(dw) or dp < 0 or dw < 0:
         dp = dw = None
         flags.append('Demand quantity is missing or invalid.')
+        issues.append('demand')
     if available is None or weight is None:
-        flags.append('Physical stock is missing or unmatched; not assumed zero.')
+        if stock is None:
+            code, message = stock_issue or ('stock_unmatched', 'No stock row matches this branch/product combination. Stock is not assumed zero.')
+        else:
+            missing = [label for label, value in (('in-shop pieces', available), ('in-shop weight', weight)) if value is None]
+            code, message = 'stock_quantity', 'Stock row matched, but ' + ' and '.join(missing) + ' is missing.'
+        flags.append(message)
+        issues.append(code)
     if (available is not None and (available < 0 or not isfinite(available))) or (weight is not None and (weight < 0 or not isfinite(weight))):
         available = weight = None
         flags.append('Negative or invalid physical stock; calculation blocked.')
+        issues.append('stock_invalid')
     daily = dp / settings['days'] if dp is not None else None
     daily_weight = dw / settings['days'] if dw is not None else None
     policy = [settings[k] for k in ('lead_days', 'review_days', 'safety_days')]
     cover = float(sum(policy)) if all(v is not None for v in policy) else None
     if cover is None:
         flags.append('Enter lead time, review interval and safety days to calculate a scenario.')
+        issues.append('policy')
     target_decimal = max(settings['minimum_display'], Decimal(str(dp)) * sum(policy) / settings['days']) if daily is not None and cover is not None else None
     raw_decimal = max(Decimal('0'), target_decimal - Decimal(str(available))) if target_decimal is not None and available is not None else None
     target = float(target_decimal) if target_decimal is not None else None
@@ -282,6 +312,7 @@ def calculate_leaf(sales, stock, settings):
     estimate = suggested * average if suggested is not None and average is not None else (0 if suggested == 0 else None)
     if suggested and average is None:
         flags.append('Purchase weight unavailable: no positive sold weight per piece.')
+        issues.append('weight')
     stock_cover = available / daily if available is not None and daily else None
     weight_cover = weight / daily_weight if weight is not None and daily_weight else None
     action = 'Data review'
@@ -301,6 +332,7 @@ def calculate_leaf(sales, stock, settings):
         'target_pieces': target, 'raw_requirement': raw, 'suggested_pieces': suggested,
         'suggested_weight': estimate, 'average_piece_weight': average,
         'confirmed_incoming': None, 'action': action, 'flags': flags, 'provisional': True,
+        'data_issues': issues,
     }
     for key in STOCK_MEASURES[2:]:
         result[key] = float(stock[key]) if stock and stock.get(key) is not None else None
@@ -323,12 +355,28 @@ class Summary:
         self.actions = set()
         self.count = 0
         self.incomplete = 0
+        self.issue_counts = {}
+        self.stock_matched = 0
+        self.stock_unmatched = 0
+        self.stock_records = 0
+        self.reported_stock = {'reported_stock_pieces': 0., 'reported_stock_weight': 0.}
 
     def add(self, leaf):
         self.count += 1
         self.incomplete += leaf['suggested_pieces'] is None
         self.flags.update(leaf['flags'])
         self.actions.add(leaf['action'])
+        for code in set(leaf.get('data_issues', [])):
+            self.issue_counts[code] = self.issue_counts.get(code, 0) + 1
+        if leaf.get('stock_match') == 'matched':
+            self.stock_matched += 1
+        elif leaf.get('stock_match'):
+            self.stock_unmatched += 1
+        if leaf.get('stock_record_present'):
+            self.stock_records += 1
+            for key in self.reported_stock:
+                value = leaf.get(key)
+                self.reported_stock[key] = self.reported_stock[key] + value if self.reported_stock[key] is not None and value is not None else None
         for key in SUM_FIELDS:
             value = leaf[key]
             self.values[key] = self.values[key] + value if self.values[key] is not None and value is not None else None
@@ -346,7 +394,12 @@ class Summary:
             target_cover_days=float(sum(policy)) if all(v is not None for v in policy) else None,
             flags=sorted(self.flags), action=next(iter(self.actions)) if len(self.actions) == 1 else 'Mixed — inspect branches',
             provisional=True, confirmed_incoming=None, branch_count=self.count, incomplete_count=self.incomplete,
+            stock_matched_count=self.stock_matched, stock_unmatched_count=self.stock_unmatched,
+            data_issue_counts=dict(self.issue_counts),
         )
+        result.update({key: value if self.stock_records else None for key, value in self.reported_stock.items()})
+        if self.incomplete:
+            result['action'] = 'Data review'
         return result
 
 
@@ -394,7 +447,7 @@ def build_report(sales_rows, stock_rows, filters, settings, parent=(), stock_dat
                  for i in range(1, depth + 1)]
 
     def key(row):
-        return (row['branch_id'], *(normal_id(row[f'd{i}'], dim[0]) for i, dim in enumerate(dims)))
+        return (normal_id(row['branch_id'], 'branch_id'), *(normal_id(row[f'd{i}'], dim[0]) for i, dim in enumerate(dims)))
 
     def indexed(rows, metrics):
         result = {}
@@ -430,9 +483,20 @@ def build_report(sales_rows, stock_rows, filters, settings, parent=(), stock_dat
     for identity in sorted(identities, key=str):
         s, st = sales.get(identity), stock.get(identity)
         row = s or st
-        if any(part is None for part in identity):
+        source_stock = st
+        missing_identifiers = [label for part, label in zip(identity, ['Branch', *(dim[2] for dim in dims)]) if part is None]
+        stock_issue = None
+        if missing_identifiers:
+            stock_issue = ('stock_identifiers', 'Missing matching identifiers: ' + ', '.join(missing_identifiers) + '. Stock cannot be assigned reliably.')
             st = None
-        leaf = calculate_leaf(s, st, settings)
+        elif st is None and stock_error:
+            stock_issue = ('stock_source', stock_error)
+        leaf = calculate_leaf(s, st, settings, stock_issue=stock_issue)
+        leaf['stock_match'] = 'matched' if st is not None else stock_issue[0] if stock_issue else 'stock_unmatched'
+        leaf['stock_record_present'] = source_stock is not None
+        for target, measure in (('reported_stock_pieces', 'in_shop_pcs'), ('reported_stock_weight', 'in_shop_wt')):
+            value = source_stock.get(measure) if source_stock else None
+            leaf[target] = float(value) if value is not None and isfinite(float(value)) and value >= 0 else None
         overall.add(leaf)
         hierarchy_path = tuple(identity[1 + positions[dim[0]]] for dim in levels)
         for i in range(1, depth + 1):
@@ -471,6 +535,8 @@ def build_report(sales_rows, stock_rows, filters, settings, parent=(), stock_dat
             leaf['product_label'] = ' / '.join(str(row.get(f'l{i}') or row.get(f'd{i}') or 'Unspecified') for i in range(len(dims)))
             node['branches'].append(leaf)
     total = overall.finish(settings) if overall.count else None
+    if total and total['stock_unmatched_count']:
+        warnings.append(f"Stock matching: {total['stock_matched_count']} matched and {total['stock_unmatched_count']} unmatched branch/product combinations. Purchase totals remain unknown where required stock cannot be matched. Reported stock is shown separately and is not substituted into purchase calculations.")
     rows = list(nodes.values())
     abc.assign_categories(rows)
     for node in rows:
@@ -490,7 +556,7 @@ def build_report(sales_rows, stock_rows, filters, settings, parent=(), stock_dat
         node['shop_turn'] = compute_turn_ratio(annual, node['available_weight'])
         node['weight'] /= 1000
     return {
-        'rows': rows, 'total': total, 'ancestors': ancestors,
+        'rows': rows, 'total': total, 'ancestors': ancestors, 'issue_labels': ISSUE_LABELS,
         'level': levels[depth][2] if depth < len(levels) else 'Type / Wide Range',
         'leaf': depth == len(levels), 'warnings': warnings,
         'stock_date': stock_date, 'abc_start': filters['start'].isoformat(), 'abc_end': filters['end'].isoformat(),

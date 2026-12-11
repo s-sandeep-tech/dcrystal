@@ -97,6 +97,48 @@ class CalculationTests(unittest.TestCase):
         self.assertIsNone(result['total']['suggested_pieces'])
         self.assertEqual(result['total']['incomplete_count'], 1)
         self.assertIsNone(result['rows'][0]['stock_share'])
+        self.assertEqual(result['total']['stock_matched_count'], 1)
+        self.assertEqual(result['total']['stock_unmatched_count'], 1)
+        self.assertEqual(result['total']['reported_stock_pieces'], 30)
+        self.assertEqual(result['total']['data_issue_counts'], {'stock_unmatched': 1})
+        self.assertEqual(result['rows'][0]['action'], 'Data review')
+
+    def test_numeric_id_formatting_does_not_create_false_stock_mismatches(self):
+        filters, settings, _ = request_settings()
+        sales = sales_row(filters)
+        stock = stock_row(sales)
+        sales['branch_id'] = '1.000'
+        for i, (key, _, _) in enumerate(report.dimensions(filters)):
+            if key.endswith('_id'):
+                sales[f'd{i}'] = '01.000'
+        result = report.build_report([sales], [stock], filters, settings)
+        self.assertEqual(result['total']['stock_matched_count'], 1)
+        self.assertEqual(result['total']['stock_unmatched_count'], 0)
+        self.assertEqual(result['total']['suggested_pieces'], 14)
+
+    def test_missing_identifiers_and_missing_quantity_have_distinct_diagnostics(self):
+        filters, settings, _ = request_settings()
+        sales = sales_row(filters); stock = stock_row(sales)
+        stock['in_shop_pcs'] = None
+        result = report.build_report([sales], [stock], filters, settings)
+        self.assertEqual(result['total']['data_issue_counts'], {'stock_quantity': 1})
+        self.assertEqual(result['total']['stock_matched_count'], 1)
+        self.assertIsNone(result['total']['suggested_pieces'])
+        self.assertIn('in-shop pieces is missing', result['rows'][0]['flags'][0])
+        stock = stock_row(sales)
+        stock['d0'] = sales['d0'] = None
+        result = report.build_report([sales], [stock], filters, settings)
+        self.assertEqual(result['total']['data_issue_counts'], {'stock_identifiers': 1})
+        self.assertIn('Section', result['rows'][0]['flags'][0])
+        self.assertEqual(result['total']['reported_stock_pieces'], 30)
+        self.assertIsNone(result['total']['suggested_pieces'])
+
+    def test_stock_source_failure_has_explicit_diagnostic(self):
+        filters, settings, _ = request_settings()
+        result = report.build_report([sales_row(filters)], [], filters, settings,
+                                     stock_error='Stock source unavailable.')
+        self.assertEqual(result['total']['data_issue_counts'], {'stock_source': 1})
+        self.assertIsNone(result['total']['reported_stock_pieces'])
 
     def test_abc_preserves_full_sibling_scope_and_stock_only_rows(self):
         filters, settings, _ = request_settings()
@@ -245,6 +287,9 @@ class StockReadTests(unittest.TestCase):
             stock, _, _ = report.fetch_stock(filters)
             self.assertEqual([r['branch_id'] for r in stock], ['2'])
             self.assertEqual(report.local_branch_options(filters), [{'value': '2', 'label': 'Shop 2'}])
+            filters['selections']['branch_id'] = ['2.000']
+            stock, _, _ = report.fetch_stock(filters)
+            self.assertEqual([r['branch_id'] for r in stock], ['2'])
 
     def test_owner_stock_fails_closed_without_reading_database(self):
         filters, _, _ = request_settings()

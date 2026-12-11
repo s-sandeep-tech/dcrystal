@@ -42,7 +42,8 @@ source updates; do not filter to its maximum or claim it is a historical snapsho
 The oldest matching row update is shown; extract freshness remains unverified.
 Sales and stock reads are not a cross-database point-in-time snapshot.
 
-Product/branch IDs form the matching key; weight range is normalized numerically.
+Product/branch IDs form the matching key; numeric integral IDs and weight range
+are normalized so equivalent text scales (for example `12` and `12.000`) match.
 Missing identifiers or an unmatched stock group never imply zero stock. Owner
 visibility is enforced on sales; physical stock is withheld for owner-restricted
 actors because that source has no enforceable employee-owner mapping. Unsupported
@@ -81,6 +82,17 @@ every branch/product combination. Missing stock, missing demand quantity or
 negative physical stock blocks the affected calculation. An incomplete leaf
 propagates unknown to its parent/overall purchase total; inspect branches to see
 complete leaf calculations. Parent cover is an aggregate and can hide a shortage.
+
+The API includes matched/unmatched counts and per-reason issue counts for missing
+identifiers, unmatched rows, unavailable stock sources, missing stock quantities,
+invalid stock, demand and planning policy. Groups with blocked purchase quantities
+show Data review rather than a mixed replenishment action. KPI notes explain the
+blocking input. Branch details identify missing matching dimensions by name.
+When some source stock exists but full product matching is incomplete, the table
+can show its reported in-shop total with an explicit matching-incomplete label.
+This reported total is never substituted for missing leaf stock in stock cover,
+purchase quantities, shares or overall totals. Missing source quantities remain
+unknown; no zero fill or approximate product matching is applied.
 
 All quantities remain **provisional**, including zero requirements. Reservations,
 stock usability, expected receipt dates, supplier minimums/order multiples and
