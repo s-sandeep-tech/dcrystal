@@ -1,0 +1,395 @@
+"""Read-only purchasing scenarios. Never interpret unverified supply as zero."""
+from copy import deepcopy
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation, ROUND_CEILING
+from math import isfinite
+import os
+
+from sqlalchemy import text
+
+from app.extensions import db
+from app.services import sales_xyz_drilldown as abc
+from app.services.sales_stock_composition_analysis_for_purchase_plan import compute_ratio, compute_turn_ratio
+
+MAX_LEAVES = 20000
+STOCK_TABLE = 'provision_stock_raw_snapshot'
+STOCK_MEASURES = ('in_shop_pcs', 'in_shop_wt', 'prov_pieces', 'prov_gr_wt',
+                  'in_transit', 'in_transit_wt', 'order_only', 'order_only_wt', 'req_only')
+BASE_WARNINGS = [
+    'Provisional scenario: reservations and confirmed receipt dates are unavailable. No incoming supply is deducted.',
+    'Order-only, transit and requests are shown separately; their overlap and availability are unverified.',
+    'Physical stock is the current local extract, not historical stock at the ABC end date. Row update times do not certify extract freshness; stock usability is unverified.',
+    'Demand includes zero-sale calendar days. Branch opening dates and lost demand during stockouts are not verified.',
+    'Provision is an assortment allocation, not available physical stock. Weight is gross weight.',
+    'Supplier minimum quantities, order multiples and supplier/product lead-time mapping are unverified. Scenario inputs are entered by the buyer.',
+]
+
+
+def decimal_input(args, name, maximum, *, optional=False):
+    value = args.get(name, '').strip()
+    if not value and optional:
+        return None
+    try:
+        result = Decimal(value or '0')
+        if not result.is_finite() or result < 0 or result > maximum:
+            raise ValueError()
+        return result
+    except (InvalidOperation, ValueError):
+        raise ValueError(f'{name.replace("_", " ").title()} must be between 0 and {maximum}.') from None
+
+
+def parse_request(args):
+    filters = abc.parse_filters(args)
+    for field, values in {**filters['selections'], **filters['all_selections']}.items():
+        if field == 'range_weight':
+            for value in values:
+                try:
+                    number = Decimal(value)
+                    if not number.is_finite() or number < 0:
+                        raise ValueError()
+                except (InvalidOperation, ValueError):
+                    raise ValueError('Weight range filters must be finite non-negative numbers.') from None
+    demand_start = date.fromisoformat(args.get('demand_start') or filters['start'].isoformat())
+    demand_end = date.fromisoformat(args.get('demand_end') or filters['end'].isoformat())
+    if demand_end < demand_start or (demand_end - demand_start).days > 365:
+        raise ValueError('Choose a demand period of at most 366 days.')
+    for end in (filters['end'], demand_end):
+        if end > abc.defaults()[1]:
+            raise ValueError('Sales periods cannot end in the future.')
+    parent = abc.parse_parent(args.get('parent', '[]'), filters['hierarchy'])
+    return filters, {
+        'demand_start': demand_start, 'demand_end': demand_end,
+        'days': (demand_end - demand_start).days + 1,
+        'lead_days': decimal_input(args, 'lead_days', 365, optional=True),
+        'review_days': decimal_input(args, 'review_days', 365, optional=True),
+        'safety_days': decimal_input(args, 'safety_days', 365, optional=True),
+        'minimum_display': decimal_input(args, 'minimum_display', 100000),
+    }, parent
+
+
+def dimensions(filters):
+    # Keep repeated hierarchy levels in the UI, but SELECT each source column once.
+    return list(dict.fromkeys((*abc.HIERARCHIES[filters['hierarchy']], *abc.DETAILS)))
+
+
+def normal_id(value, field):
+    if value is None:
+        return None
+    if field == 'range_weight':
+        try:
+            number = Decimal(str(value))
+            if not number.is_finite():
+                raise ValueError()
+            return str(number.normalize())
+        except (InvalidOperation, ValueError):
+            raise ValueError('Invalid weight range identifier.') from None
+    return str(value)
+
+
+def fetch_sales(cur, filters, settings):
+    dims = dimensions(filters)
+    required = {'branch_id', 'location_name', 'pieces', 'gross_weight', 'turn_over', 'tsk',
+                'trans_type', 'trans_date', 'date', 'make', 'section'}
+    required.update(filters['selections'])
+    required.update(filters['all_selections'])
+    required.update(filters.get('owner_visibility', {}).get('columns', []))
+    required.update(c for key, label, _ in dims for c in (key, label))
+    abc.validate_columns(cur, required)
+    broad = deepcopy(filters)
+    broad['start'] = min(filters['start'], settings['demand_start'])
+    broad['end'] = max(filters['end'], settings['demand_end'])
+    where, params = abc.where_clause(broad)
+    sales_date = 'COALESCE(trans_date::date, date)'
+    period = f'{sales_date} BETWEEN %s AND %s'
+    cols = ['branch_id::text AS branch_id', 'MIN(location_name) AS branch_label']
+    groups = ['branch_id::text']
+    for index, (key, label, _) in enumerate(dims):
+        cols += [f'"{key}"::text AS d{index}',
+                 f'MIN(NULLIF(BTRIM("{label}"::text), \'\')) AS l{index}']
+        groups.append(f'"{key}"::text')
+    metric_params = []
+    for name in ('pieces', 'weight'):
+        column = 'pieces' if name == 'pieces' else 'gross_weight'
+        cols.append(f"COALESCE(SUM({column}::numeric) FILTER (WHERE trans_type = 'INVOICE' AND {period}), 0) AS {name}")
+        metric_params += [filters['start'], filters['end']]
+    sign = os.getenv('SALES_PREDICTION_RETURN_SIGN', 'signed')
+    if sign not in {'signed', 'positive'}:
+        raise abc.SourceDataError('Invalid sales return-sign configuration.')
+    multiplier, invalid_sign = (1, '> 0') if sign == 'signed' else (-1, '< 0')
+    cols.append(f"COALESCE(SUM(CASE WHEN trans_type = 'SR' THEN turn_over::numeric * {multiplier} ELSE turn_over::numeric END) FILTER (WHERE {period}), 0) AS turnover")
+    metric_params += [filters['start'], filters['end']]
+    cols.append(f'COALESCE(SUM(tsk::numeric) FILTER (WHERE {period}), 0) AS tsk')
+    metric_params += [filters['start'], filters['end']]
+    cols.append(f"COUNT(*) FILTER (WHERE {period} AND (turn_over IS NULL OR (trans_type = 'SR' AND turn_over {invalid_sign}))) AS invalid_rows")
+    metric_params += [filters['start'], filters['end']]
+    for alias, column in (('demand_pieces', 'pieces'), ('demand_weight', 'gross_weight')):
+        cols.append(f"COALESCE(SUM({column}::numeric) FILTER (WHERE trans_type = 'INVOICE' AND {period}), 0) AS {alias}")
+        metric_params += [settings['demand_start'], settings['demand_end']]
+    cols.append(f"COUNT(*) FILTER (WHERE trans_type = 'INVOICE' AND {period} AND (pieces IS NULL OR gross_weight IS NULL OR pieces < 0 OR gross_weight < 0)) AS missing_demand")
+    metric_params += [settings['demand_start'], settings['demand_end']]
+    cur.execute(f'SELECT {", ".join(cols)} FROM {abc.SOURCE} WHERE {where} '
+                f'GROUP BY {", ".join(groups)} LIMIT {MAX_LEAVES + 1}', metric_params + params)
+    rows = cur.fetchall()
+    if len(rows) > MAX_LEAVES:
+        raise abc.SourceDataError('Too many branch/product combinations. Narrow the ABC filters.')
+    if any(r['invalid_rows'] for r in rows):
+        raise abc.SourceDataError('Source turnover is missing or sales-return signs differ from configuration.')
+    if any(not isfinite(float(r[key])) for r in rows for key in ('pieces', 'weight', 'turnover', 'tsk')):
+        raise abc.SourceDataError('Sales source contains invalid numeric values.')
+    return rows
+
+
+def fetch_stock(filters):
+    """Local latest snapshot. Owner-scoped stock fails closed without owner IDs."""
+    if filters.get('owner_visibility', {}).get('columns'):
+        return [], None, 'Stock unavailable: this stock source cannot enforce make/collection owner visibility.'
+    dims = dimensions(filters)
+    mapping = {'location_name': 'location', 'state_name': 'state'}
+    selected_fields = set(filters['selections']) | set(filters['all_selections'])
+    # Invoice/return attributes describe sales transactions, not a stock partition.
+    selected_fields -= {'trans_type', 'invoice_type'}
+    fields = {field: mapping.get(field, field) for field in selected_fields}
+    required = {'snapshot_date', 'branch_id', 'location', 'make', 'section', *STOCK_MEASURES}
+    required.update(fields.values())
+    required.update(c for key, label, _ in dims for c in (key, label))
+    if db.engine.dialect.name == 'postgresql':
+        db.session.execute(text("SET LOCAL statement_timeout = '15s'"))
+    schema = db.session.execute(text(f'SELECT * FROM {STOCK_TABLE} LIMIT 0'))
+    missing = sorted(required - set(schema.keys()))
+    if missing:
+        return [], None, 'Stock source columns missing: ' + ', '.join(missing)
+    # The sync atomically replaces this table. snapshot_date is a per-row source
+    # update time, so filtering to MAX(snapshot_date) would discard valid stock.
+    conditions, params = ['1 = 1'], {}
+    for field, column in fields.items():
+        values = filters['selections'].get(field, filters['all_selections'].get(field, []))
+        names = []
+        for value in values:
+            name = f'p{len(params)}'
+            params[name] = value
+            names.append(':' + name)
+        col = f'CAST("{column}" AS TEXT)'
+        if field == 'range_weight':
+            col = '"range_weight"'
+            for name in names:
+                params[name[1:]] = str(Decimal(params[name[1:]]))
+            names = [f'CAST({name} AS NUMERIC)' for name in names]
+        if field in filters['all_selections']:
+            conditions.append(f'{col} IS NOT NULL')
+            if names:
+                conditions.append(f'{col} NOT IN ({", ".join(names)})')
+        elif names:
+            conditions.append(f'{col} IN ({", ".join(names)})')
+    for field, values in filters['exclusions'].items():
+        names = []
+        for value in values:
+            name = f'p{len(params)}'
+            params[name] = value
+            names.append(':' + name)
+        conditions.append(f'UPPER(TRIM(COALESCE("{field}", \'\'))) NOT IN ({", ".join(names)})')
+    cols = ['CAST(branch_id AS TEXT) AS branch_id', 'MIN(location) AS branch_label', 'MIN(snapshot_date) AS oldest_update']
+    groups = ['CAST(branch_id AS TEXT)']
+    for index, (key, label, _) in enumerate(dims):
+        cols += [f'CAST("{key}" AS TEXT) AS d{index}', f'MIN(CAST("{label}" AS TEXT)) AS l{index}']
+        groups.append(f'CAST("{key}" AS TEXT)')
+    for measure in STOCK_MEASURES:
+        # Missing quantity must propagate, including within an aggregated group.
+        cols.append(f'CASE WHEN COUNT(*) = COUNT("{measure}") THEN SUM("{measure}") END AS {measure}')
+    rows = db.session.execute(text(f'SELECT {", ".join(cols)} FROM {STOCK_TABLE} '
+                                  f'WHERE {" AND ".join(conditions)} GROUP BY {", ".join(groups)} '
+                                  f'LIMIT {MAX_LEAVES + 1}'), params).mappings().all()
+    if len(rows) > MAX_LEAVES:
+        raise abc.SourceDataError('Too many stock combinations. Narrow the ABC filters.')
+    if not rows:
+        return [], None, 'No matching physical stock records. Available stock is unknown, not zero.'
+    oldest = min((str(r['oldest_update']) for r in rows if r['oldest_update'] is not None), default=None)
+    return [dict(r) for r in rows], oldest, None
+
+
+def calculate_leaf(sales, stock, settings):
+    sales = sales or {}
+    missing = bool(sales.get('missing_demand'))
+    dp = float(sales.get('demand_pieces', 0)) if not missing else None
+    dw = float(sales.get('demand_weight', 0)) if not missing else None
+    available = float(stock['in_shop_pcs']) if stock and stock['in_shop_pcs'] is not None else None
+    weight = float(stock['in_shop_wt']) if stock and stock['in_shop_wt'] is not None else None
+    flags = []
+    if dp is None or dw is None or not isfinite(dp) or not isfinite(dw) or dp < 0 or dw < 0:
+        dp = dw = None
+        flags.append('Demand quantity is missing or invalid.')
+    if available is None or weight is None:
+        flags.append('Physical stock is missing or unmatched; not assumed zero.')
+    if (available is not None and (available < 0 or not isfinite(available))) or (weight is not None and (weight < 0 or not isfinite(weight))):
+        available = weight = None
+        flags.append('Negative or invalid physical stock; calculation blocked.')
+    daily = dp / settings['days'] if dp is not None else None
+    daily_weight = dw / settings['days'] if dw is not None else None
+    policy = [settings[k] for k in ('lead_days', 'review_days', 'safety_days')]
+    cover = float(sum(policy)) if all(v is not None for v in policy) else None
+    if cover is None:
+        flags.append('Enter lead time, review interval and safety days to calculate a scenario.')
+    target_decimal = max(settings['minimum_display'], Decimal(str(dp)) * sum(policy) / settings['days']) if daily is not None and cover is not None else None
+    raw_decimal = max(Decimal('0'), target_decimal - Decimal(str(available))) if target_decimal is not None and available is not None else None
+    target = float(target_decimal) if target_decimal is not None else None
+    raw = float(raw_decimal) if raw_decimal is not None else None
+    suggested = int(raw_decimal.to_integral_value(rounding=ROUND_CEILING)) if raw_decimal is not None else None
+    average = dw / dp if dp and dw is not None and dw > 0 else None
+    estimate = suggested * average if suggested is not None and average is not None else (0 if suggested == 0 else None)
+    if suggested and average is None:
+        flags.append('Purchase weight unavailable: no positive sold weight per piece.')
+    stock_cover = available / daily if available is not None and daily else None
+    weight_cover = weight / daily_weight if weight is not None and daily_weight else None
+    action = 'Data review'
+    if daily is not None and available is not None and cover is not None:
+        if daily == 0:
+            action = 'Display review' if suggested else 'No demand'
+        elif stock_cover < float(settings['lead_days']):
+            action = 'Urgent — provisional'
+        elif suggested:
+            action = 'Reorder — provisional'
+        else:
+            action = 'Covered — provisional'
+    result = {
+        'demand_pieces': dp, 'demand_weight': dw, 'daily_pieces': daily, 'daily_weight': daily_weight,
+        'available_pieces': available, 'available_weight': weight,
+        'cover_days': stock_cover, 'weight_cover_days': weight_cover, 'target_cover_days': cover,
+        'target_pieces': target, 'raw_requirement': raw, 'suggested_pieces': suggested,
+        'suggested_weight': estimate, 'average_piece_weight': average,
+        'confirmed_incoming': None, 'action': action, 'flags': flags, 'provisional': True,
+    }
+    for key in STOCK_MEASURES[2:]:
+        result[key] = float(stock[key]) if stock and stock.get(key) is not None else None
+        if result[key] is not None and (not isfinite(result[key]) or result[key] < 0):
+            result[key] = None
+            flags.append(f'Invalid {key.replace("_", " ")} measure; shown as unknown.')
+    return result
+
+
+SUM_FIELDS = ('demand_pieces', 'demand_weight', 'daily_pieces', 'daily_weight', 'available_pieces',
+              'available_weight', 'target_pieces', 'raw_requirement', 'suggested_pieces',
+              'suggested_weight', *STOCK_MEASURES[2:])
+
+
+def summarize(leaves, settings):
+    result = {}
+    for key in SUM_FIELDS:
+        values = [leaf[key] for leaf in leaves]
+        result[key] = sum(values) if all(v is not None for v in values) else None
+    for target, numerator, denominator in (
+        ('cover_days', 'available_pieces', 'daily_pieces'),
+        ('weight_cover_days', 'available_weight', 'daily_weight'),
+        ('average_piece_weight', 'demand_weight', 'demand_pieces'),
+    ):
+        result[target] = result[numerator] / result[denominator] if result[numerator] is not None and result[denominator] else None
+    policy = [settings[k] for k in ('lead_days', 'review_days', 'safety_days')]
+    result['target_cover_days'] = float(sum(policy)) if all(v is not None for v in policy) else None
+    result['flags'] = sorted({flag for leaf in leaves for flag in leaf['flags']})
+    result['action'] = leaves[0]['action'] if len({leaf['action'] for leaf in leaves}) == 1 else 'Mixed — inspect branches'
+    result['provisional'] = True
+    result['confirmed_incoming'] = None
+    result['branch_count'] = len(leaves)
+    result['incomplete_count'] = sum(leaf['suggested_pieces'] is None for leaf in leaves)
+    return result
+
+
+def build_report(sales_rows, stock_rows, filters, settings, parent=(), stock_date=None, stock_error=None):
+    dims = dimensions(filters)
+    levels = abc.HIERARCHIES[filters['hierarchy']]
+    positions = {dim[0]: i for i, dim in enumerate(dims)}
+
+    def key(row):
+        return (row['branch_id'], *(normal_id(row[f'd{i}'], dim[0]) for i, dim in enumerate(dims)))
+
+    def indexed(rows, metrics):
+        result = {}
+        for row in rows:
+            identity = key(row)
+            if identity not in result:
+                result[identity] = dict(row)
+                continue
+            # Numeric weight ranges can arrive with different text scales.
+            # Merge equivalent keys instead of overwriting their quantities.
+            existing = result[identity]
+            for metric in metrics:
+                left, right = existing.get(metric), row.get(metric)
+                existing[metric] = left + right if left is not None and right is not None else None
+        return result
+
+    sales = indexed(sales_rows, ('pieces', 'weight', 'turnover', 'tsk', 'demand_pieces', 'demand_weight', 'missing_demand', 'invalid_rows'))
+    stock = indexed(stock_rows, STOCK_MEASURES)
+    if len(sales.keys() | stock.keys()) > MAX_LEAVES:
+        raise abc.SourceDataError('Too many combined stock/sales combinations. Narrow the filters.')
+    nodes = {}
+    warnings = list(BASE_WARNINGS)
+    if stock_error:
+        warnings.append(stock_error)
+    if filters['selections'].get('invoice_type') or filters['all_selections'].get('invoice_type') is not None or filters['selections'].get('trans_type'):
+        warnings.append('Transaction filters restrict sales only; physical stock is not partitioned by invoice or transaction type.')
+    if stock_date:
+        age = (abc.defaults()[1] - datetime.fromisoformat(stock_date).date()).days
+        if age > 1:
+            warnings.append(f'Oldest matching stock row update is {age} days old. Verify current stock before using quantities.')
+    all_leaves = []
+    for identity in sorted(sales.keys() | stock.keys(), key=str):
+        s, st = sales.get(identity), stock.get(identity)
+        row = s or st
+        if any(part is None for part in identity):
+            st = None  # Unspecified identifiers are not a verified cross-source match.
+        leaf = calculate_leaf(s, st, settings)
+        leaf.update(branch_id=row['branch_id'], branch_label=row.get('branch_label') or 'Unspecified')
+        leaf['product_label'] = ' / '.join(str(row.get(f'l{i}') or row.get(f'd{i}') or 'Unspecified') for i in range(len(dims)))
+        all_leaves.append(leaf)
+        hierarchy_path = [identity[1 + positions[dim[0]]] for dim in levels]
+        detail = tuple(identity[1 + positions[dim[0]]] for dim in abc.DETAILS)
+        for depth in range(len(levels) + 1):
+            path = tuple(hierarchy_path[:depth + 1]) if depth < len(levels) else (*hierarchy_path, detail)
+            if depth < len(levels):
+                pos = positions[levels[depth][0]]
+                label = row.get(f'l{pos}') or row[f'd{pos}'] or 'Unspecified'
+            else:
+                label = ' / '.join(row.get(f'l{positions[d[0]]}') or 'Unspecified' for d in abc.DETAILS)
+            node = nodes.setdefault(path, {'id': path[-1], 'label': str(label), 'path': list(path),
+                                           'pieces': 0., 'weight': 0., 'turnover': 0., 'profit': 0., 'tsk': 0., '_leaves': []})
+            for metric in ('pieces', 'weight', 'turnover', 'tsk'):
+                node[metric] += float((s or {}).get(metric, 0))
+            node['profit'] = node['tsk']
+            node['_leaves'].append(leaf)
+    total_demand_weight = sum(l['demand_weight'] or 0 for l in all_leaves)
+    total_stock_weight = sum(l['available_weight'] or 0 for l in all_leaves)
+    total_provision = sum(l['prov_gr_wt'] or 0 for l in all_leaves)
+    complete_demand = all(l['demand_weight'] is not None for l in all_leaves)
+    complete_stock = all(l['available_weight'] is not None for l in all_leaves)
+    complete_provision = all(l['prov_gr_wt'] is not None for l in all_leaves)
+    siblings = {}
+    for path, node in nodes.items():
+        siblings.setdefault(path[:-1], []).append(node)
+    # Classify against the full sibling set before applying the selected path.
+    for group in siblings.values():
+        abc.assign_categories(group)
+    for node in nodes.values():
+        leaves = node.pop('_leaves')
+        node.update(summarize(leaves, settings))
+        node['branches'] = leaves
+        node['sales_share'] = compute_ratio(node['demand_weight'], total_demand_weight) if complete_demand else None
+        node['stock_share'] = compute_ratio(node['available_weight'], total_stock_weight) if complete_stock else None
+        node['provision_share'] = compute_ratio(node['prov_gr_wt'], total_provision) if complete_provision else None
+        node['mix_gap'] = node['sales_share'] - node['stock_share'] if node['sales_share'] is not None and node['stock_share'] is not None else None
+        node['provision_shortfall'] = max(0, node['prov_pieces'] - node['available_pieces']) if node['prov_pieces'] is not None and node['available_pieces'] is not None else None
+        annual = node['demand_weight'] * 365 / settings['days'] if node['demand_weight'] is not None else None
+        node['provision_turn'] = compute_turn_ratio(annual, node['prov_gr_wt'])
+        node['shop_turn'] = compute_turn_ratio(annual, node['available_weight'])
+        # ABC weight follows the existing report's kg convention.
+        node['weight'] /= 1000
+    normalized_parent = tuple(normal_id(value, levels[i][0]) for i, value in enumerate(parent))
+    rows = siblings.get(normalized_parent, [])
+    total = summarize(all_leaves, settings) if all_leaves else None
+    return {
+        'rows': rows, 'total': total,
+        'ancestors': [{'label': nodes[normalized_parent[:i]]['label'] if normalized_parent[:i] in nodes else 'Unavailable product group',
+                       'path': list(normalized_parent[:i])} for i in range(1, len(normalized_parent) + 1)],
+        'level': levels[len(parent)][2] if len(parent) < len(levels) else 'Type / Wide Range',
+        'leaf': len(parent) == len(levels), 'warnings': warnings,
+        'stock_date': stock_date, 'abc_start': filters['start'].isoformat(), 'abc_end': filters['end'].isoformat(),
+        'settings': {k: (v.isoformat() if isinstance(v, date) else float(v) if isinstance(v, Decimal) else v) for k, v in settings.items()},
+        'comparison_scope': 'Overall filtered demand/stock for composition; siblings within each parent for ABC.',
+    }

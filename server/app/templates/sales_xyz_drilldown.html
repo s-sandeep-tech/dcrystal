@@ -30,6 +30,7 @@
             <p id="xyz-selected-hierarchy">{{ levels | map(attribute=2) | join(' → ') }}</p>
         </div>
         <div class="xyz-actions">
+            <a id="xyz-purchase-recommendation" href="{{ url_for('dashboard.purchase_recommendation_page') }}">Purchase Recommendation</a>
             <button type="button" id="xyz-collapse">Collapse all</button>
             <button type="button" id="xyz-refresh" aria-label="Refresh report" title="Refresh report"><span class="material-symbols-outlined" aria-hidden="true">refresh</span></button>
             <button type="button" id="xyz-filter-toggle" aria-label="Toggle filters" aria-controls="xyz-sidebar" aria-expanded="true" title="Toggle filters"><span class="material-symbols-outlined" aria-hidden="true">filter_alt</span></button>
@@ -116,5 +117,5 @@
 </aside>
 {% endblock %}
 {% block extra_scripts %}
-<script src="{{ url_for('static', filename='js/sales_xyz_drilldown.js', v='20261118-redis-cache') }}"></script>
+<script src="{{ url_for('static', filename='js/sales_xyz_drilldown.js', v='20261211-purchase-recommendation') }}"></script>
 {% endblock %}
