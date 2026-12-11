@@ -198,8 +198,17 @@
         for (const branch of row.branches) {
             const tr = node('tr');
             for (const [, key, type] of cols) {
-                const td = node('td', display(key === 'label' ? `${branch.branch_label} / ${branch.product_label}` : branch[key], type));
-                decorateMetric(td, key, branch[key]);
+                const td = node('td');
+                if (key === 'label') {
+                    const label = node('div'); label.className = 'pr-branch-identity';
+                    const name = node('span', branch.branch_label); name.className = 'pr-branch-name';
+                    const product = node('span', branch.product_label); product.className = 'pr-branch-product';
+                    label.append(name, product); td.append(label);
+                    td.title = `${branch.branch_label} / ${branch.product_label}`;
+                } else {
+                    td.textContent = display(branch[key], type);
+                    decorateMetric(td, key, branch[key]);
+                }
                 if (type === 'status') actionCell(td, branch);
                 tr.append(td);
             }

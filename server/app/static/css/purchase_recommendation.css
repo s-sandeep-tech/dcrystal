@@ -189,3 +189,15 @@
 #purchase-recommendation .pr-branch-retry { padding: 3px 0; border: 0; background: none; color: var(--pr-accent); font-size: 10px; }
 .pr-branch-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid var(--pr-line); font-size: 10px; color: var(--pr-muted); }
 .pr-branch-pagination > div { display: flex; gap: 7px; }.pr-branch-pagination button:disabled { opacity: .45; }
+#purchase-recommendation #pr-branches th:first-child,
+#purchase-recommendation #pr-branches td:first-child {
+    width: 280px; min-width: 280px; max-width: 280px; white-space: normal;
+}
+.pr-branch-identity { width: 258px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.pr-branch-name { display: block; font-weight: 600; line-height: 1.5; }
+.pr-branch-product { display: block; margin-top: 3px; color: var(--pr-muted); font-size: 10px; line-height: 1.6; }
+@media (max-width: 650px) {
+    #purchase-recommendation #pr-branches th:first-child,
+    #purchase-recommendation #pr-branches td:first-child { width: 220px; min-width: 220px; max-width: 220px; }
+    .pr-branch-identity { width: 198px; }
+}
