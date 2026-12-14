@@ -82,6 +82,22 @@ class CollectionLocationSummaryTests(unittest.TestCase):
         self.assertEqual([tuple(row) for row in query.with_entities(
             Snapshot.location, metrics['barcode_count']).all()], [(None, 1)])
 
+    def test_barcode_weight_totals_follow_group_and_location_filters(self):
+        from decimal import Decimal
+        for record_id, weight in [(1, '10.125'), (2, None), (3, '20.250'), (4, '100')]:
+            db.session.get(Snapshot, record_id).weight = Decimal(weight) if weight else None
+        db.session.commit()
+        query, metrics = report.build_collection_summary_query({})
+        total = query.filter(Snapshot.master_collection == 'Master A').with_entities(
+            metrics['total_weight']).scalar()
+        self.assertEqual(total, Decimal('30.375'))
+        query, metrics = report.build_collection_summary_query({'location': 'Branch A'})
+        self.assertEqual(query.filter(Snapshot.master_collection == 'Master A').with_entities(
+            metrics['total_weight']).scalar(), Decimal('10.125'))
+        query, metrics = report.build_collection_summary_query({}, by_location=True)
+        self.assertEqual(query.filter(Snapshot.location.is_(None)).with_entities(
+            metrics['total_weight']).scalar(), 0)
+
     def test_filters_and_owner_visibility_apply_before_aggregation(self):
         session.update(user_id='UNMAPPED', roles=['READER'])
         query, metrics = report.build_collection_summary_query({'location': 'Branch A'}, by_location=True)
@@ -113,7 +129,7 @@ class CollectionLocationSummaryTests(unittest.TestCase):
         _, metrics = report.build_collection_summary_query({})
         row = {key: None for key in metrics}
         row.update(collection='Collection', master_collection='Master A', location='Branch A',
-                   barcode_count=3, section_count=2, type_count=1, sla_delayed_count=0,
+                   barcode_count=3, total_weight=1234.567, section_count=2, type_count=1, sla_delayed_count=0,
                    received_inshop_count=0, awaiting_inshop_count=3)
         html = render_template('partials/_view_collection_wise_average_delivery_days_rows.html',
                                rows=[SimpleNamespace(**row)], page=1, per_page=25,
@@ -121,7 +137,7 @@ class CollectionLocationSummaryTests(unittest.TestCase):
         self.assertEqual(html.count('<td '), 10)
         self.assertIn('data-location-toggle', html)
         self.assertIn('data-location-barcode-content', html)
-        for text in ['Branch A', '3 barcodes', '3 awaiting', '1 locations', '—']:
+        for text in ['Branch A', '3 barcodes · 1,234.567 g · Master A', '3 awaiting', '1 locations', '—']:
             self.assertIn(text, html)
         self.assertNotIn('data-detail=', html)
         self.assertNotIn('role="button"', html)

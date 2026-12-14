@@ -546,6 +546,7 @@ def build_collection_summary_query(args, *, by_location=False):
 
     metrics = {
         'barcode_count': func.count(snapshot.id),
+        'total_weight': func.coalesce(func.sum(snapshot.weight), 0),
         'branch_count': func.count(distinct(snapshot.location)),
         'section_count': func.count(distinct(snapshot.section)),
         'type_count': func.count(distinct(snapshot.type)),

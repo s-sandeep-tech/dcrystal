@@ -35,7 +35,7 @@
                         <span data-location-toggle-icon class="material-symbols-outlined text-[16px] text-gray-400 transition-transform">chevron_right</span>
                         <span class="min-w-0">
                             <span class="block font-bold text-[11px] text-gray-900 dark:text-white truncate">{{ row.collection or '—' }}</span>
-                            <span class="block text-[9px] text-gray-400">{{ "{:,.0f}".format(row.barcode_count|float) }} barcodes · {{ row.master_collection or '—' }}</span>
+                            <span class="block text-[9px] text-gray-400">{{ "{:,.0f}".format(row.barcode_count|float) }} barcodes · {{ "{:,.3f}".format(row.total_weight|default(0)|float) }} g · {{ row.master_collection or '—' }}</span>
                         </span>
                     </button>
                 </td>
