@@ -8,7 +8,7 @@ const {chromium} = require(process.env.DCRYSTAL_PLAYWRIGHT_MODULE || 'playwright
 const port = 18793;
 const base = `http://127.0.0.1:${port}`;
 
-test('browser: ABC links, branch filter/pagination, scenarios, gaps, retry, mobile and safe text', async () => {
+test('browser: drilldown link removal, branch filter/pagination, scenarios, gaps, retry, mobile and safe text', async () => {
     const server = spawn(resolve('venv/bin/python'), ['server/tests/fixtures/purchase_recommendation_app.py', String(port)],
         {env: {...process.env, PYTHONPATH: resolve('server')}, stdio: ['ignore', 'pipe', 'pipe']});
     let browser;
@@ -28,13 +28,9 @@ test('browser: ABC links, branch filter/pagination, scenarios, gaps, retry, mobi
         };
         const query = '?start=2026-04-01&end=2026-06-29&hierarchy=default&branch_id=1';
         await page.goto(base + '/sales-xyz-drilldown' + query);
-        await page.waitForSelector('#xyz-rows a');
-        const top = new URL(await page.locator('#xyz-purchase-recommendation').getAttribute('href'), base);
-        assert.equal(top.searchParams.get('branch_id'), '1');
-        assert.equal(top.searchParams.get('start'), '2026-04-01');
-        const contextual = new URL(await page.locator('#xyz-rows a').first().getAttribute('href'), base);
-        assert.deepEqual(JSON.parse(contextual.searchParams.get('parent')), ['1']);
-        await page.locator('#xyz-purchase-recommendation').click();
+        await page.waitForSelector('#xyz-report #xyz-rows .xyz-expand');
+        assert.equal(await page.locator('#xyz-report a[href^="/purchase-recommendation"]').count(), 0);
+        await page.goto(base + '/purchase-recommendation' + query);
         await page.waitForSelector('#pr-table-wrap:not([hidden])');
         await page.waitForSelector('#pr-branch-options input[value="1"]', {state: 'attached'});
         assert.equal(await page.locator('#pr-branch-options input[value="1"]').isChecked(), true);

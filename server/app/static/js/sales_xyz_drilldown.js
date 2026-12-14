@@ -191,12 +191,6 @@
                     rowsByButton.set(button, row);
                     if (row === focusedRow) focusTarget = button;
                     heading.append(button);
-                    const purchase = element('a', 'Purchase ↗');
-                    const purchaseParams = new URLSearchParams(applied);
-                    purchaseParams.set('parent', JSON.stringify([...row.parent, row.id]));
-                    purchase.href = `/purchase-recommendation?${purchaseParams}`;
-                    purchase.title = `Purchase Recommendation for ${row.label}`;
-                    heading.append(purchase);
                 }
                 tr.append(heading);
                 tr.insertCell().textContent = row.leaf ? row.label : '';
@@ -380,8 +374,6 @@
             if (panel.open) loadOptions(panel);
         }
         history.replaceState(null, '', `${location.pathname}?${applied}`);
-        const purchaseLink = document.getElementById('xyz-purchase-recommendation');
-        if (purchaseLink) purchaseLink.href = `/purchase-recommendation?${applied}`;
         document.getElementById('xyz-period').textContent = `${applied.get('start')} to ${applied.get('end')}`;
         showLoading(status, 'Loading sales data…');
         tableWrap.hidden = true;
