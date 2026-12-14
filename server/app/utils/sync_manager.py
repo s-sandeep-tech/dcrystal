@@ -41,6 +41,7 @@ SCHEDULED_EARLY_SYNC_TASKS = (
     'party_make_capacity_details',
     'party_performance_matrix',
     'sales_stock_composition_analysis',
+    'design_variant_supplier_mapping',
 )
 
 SCHEDULED_ALL_SYNC_TASKS = tuple(
@@ -159,7 +160,7 @@ def enqueue_scheduled_all_sync():
 
 
 def enqueue_scheduled_early_sync():
-    """Start the four heavy report syncs sequentially at 3 AM IST."""
+    """Start the heavy report syncs sequentially at 3 AM IST."""
     return _start_scheduled_sync(SCHEDULED_EARLY_SYNC_TASKS, '03:00')
 
 

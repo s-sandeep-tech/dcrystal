@@ -958,7 +958,7 @@ def setup_scheduler():
     logger.info("Background Scheduler started. 'Provision & Stock Status Sync' scheduled for 11:00 IST daily.")
     logger.info("Stock drill-down details run after every provision stock sync.")
     logger.info("Branch Authority Sync scheduled for 10:00 IST and 16:00 IST daily.")
-    logger.info("Owner/Showroom, Supplier Capacity, Party Performance Matrix, and Sales Stock Composition scheduled sequentially for 03:00 IST daily.")
+    logger.info("Owner/Showroom, Supplier Capacity, Party Performance Matrix, Sales Stock Composition, and Design Variant Supplier Mapping scheduled sequentially for 03:00 IST daily.")
     logger.info("Party design and party order delivery are covered by Party Performance Matrix; separate schedules removed.")
     logger.info("Customer order analysis and customer order approval pending syncs scheduled for 05:30 IST daily.")
     logger.info("QC Delay Summary Sync scheduled for 9:00 IST daily.")

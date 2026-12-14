@@ -18,7 +18,8 @@ class StopWorker(BaseException):
 class ScheduledSyncBatchTests(unittest.TestCase):
     def test_early_batch_enqueues_one_task_at_a_time_in_order(self):
         expected = ['owner_showroom_combined', 'party_make_capacity_details',
-                    'party_performance_matrix', 'sales_stock_composition_analysis']
+                    'party_performance_matrix', 'sales_stock_composition_analysis',
+                    'design_variant_supplier_mapping']
         with patch.object(manager, 'redis_client') as redis:
             self.assertEqual(manager.enqueue_scheduled_early_sync()['status'], 'success')
             for index, task in enumerate(expected):
@@ -28,13 +29,13 @@ class ScheduledSyncBatchTests(unittest.TestCase):
                 self.assertEqual(key, 'sync_queue')
                 self.assertEqual(data['type'], task)
                 self.assertEqual(data['batch_index'], index)
-                self.assertEqual(data['batch_total'], 4)
+                self.assertEqual(data['batch_total'], 5)
                 self.assertEqual(data['batch_tasks'], expected)
                 self.assertEqual(data['batch_schedule'], '03:00')
                 self.assertEqual(data['user_id'], 'SCHEDULER')
                 self.assertTrue(data['scheduled_all_batch'])
                 manager.enqueue_next_scheduled_all_task(data)
-            self.assertEqual(redis.rpush.call_count, 4)
+            self.assertEqual(redis.rpush.call_count, 5)
 
     def test_morning_batch_excludes_heavy_and_combined_subtasks(self):
         self.assertEqual(len(manager.SCHEDULED_ALL_SYNC_TASKS), 25)
