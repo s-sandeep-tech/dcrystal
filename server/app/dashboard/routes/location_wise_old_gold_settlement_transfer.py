@@ -77,9 +77,6 @@ def build_filters(query, filters=None):
     divisions = split_filter_values(filters.get('division'))
     group_name = filters.get('group', '').strip()
     purities = split_filter_values(filters.get('purity'))
-    from_date = filters.get('from_date', '').strip()
-    to_date = filters.get('to_date', '').strip()
-    enable_date_filter = filters.get('enable_date_filter', 'false') == 'true'
 
     if search:
         query = query.filter(
@@ -101,14 +98,6 @@ def build_filters(query, filters=None):
         query = query.filter(LocationWiseOldGoldSettlementTransferSnapshot.groupname == group_name)
     if purities:
         query = query.filter(LocationWiseOldGoldSettlementTransferSnapshot.purity.in_(purities))
-
-    if enable_date_filter and from_date and to_date:
-        try:
-            fd = datetime.strptime(from_date, '%Y-%m-%d').date()
-            td = datetime.strptime(to_date, '%Y-%m-%d').date()
-            query = query.filter(func.date(LocationWiseOldGoldSettlementTransferSnapshot.transdate).between(fd, td))
-        except ValueError:
-            pass
 
     return query
 
@@ -415,11 +404,10 @@ def get_location_wise_old_gold_partial():
     try:
         ensure_table_exists()
         snapshot_token = get_snapshot_cache_token()
-        cache_key = build_report_cache_key(
-            'partial',
-            snapshot_token,
-            request.args.to_dict(flat=False),
-        )
+        cache_args = request.args.to_dict(flat=False)
+        for param in ('from_date', 'to_date', 'enable_date_filter'):
+            cache_args.pop(param, None)
+        cache_key = build_report_cache_key('partial', snapshot_token, cache_args)
         cached_html = get_cached_value(cache_key)
         if cached_html:
             return cached_html
@@ -633,18 +621,10 @@ def queue_location_wise_old_gold_export():
     if not isinstance(data, dict) or not isinstance(data.get('filters', {}), dict):
         return jsonify(status='error', message='Invalid export filters.'), 400
     allowed = ('office', 'location', 'locationtype', 'division', 'group', 'purity',
-               'search', 'from_date', 'to_date', 'enable_date_filter', 'sort_by', 'sort_order')
+               'search', 'sort_by', 'sort_order')
     filters = {key: data['filters'][key] for key in allowed if key in data.get('filters', {})}
     if any(not isinstance(value, str) for value in filters.values()):
         return jsonify(status='error', message='Export filters must be text values.'), 400
-    if filters.get('enable_date_filter') == 'true':
-        try:
-            start = datetime.strptime(filters.get('from_date', ''), '%Y-%m-%d').date()
-            end = datetime.strptime(filters.get('to_date', ''), '%Y-%m-%d').date()
-            if start > end:
-                raise ValueError('Invalid range')
-        except ValueError:
-            return jsonify(status='error', message='Select a valid transaction date range.'), 400
     payload = {
         'type': 'export_location_wise_old_gold', 'filters': filters,
         'user_id': get_jwt_identity(), 'socket_id': data.get('socket_id'),

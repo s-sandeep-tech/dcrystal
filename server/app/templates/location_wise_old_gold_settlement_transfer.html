@@ -251,24 +251,6 @@
 
             <!-- Purity Filter -->
             <div id="filter-purity-container"></div>
-
-            <!-- Date Filter -->
-            <div class="pt-2 border-t border-gray-100 dark:border-gray-800">
-                <div class="flex items-center justify-between mb-2">
-                    <label class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">Date Filter</label>
-                    <input type="checkbox" id="enable-date-filter" onclick="toggleDateInputs()" {% if request.args.get('enable_date_filter') == 'true' %}checked{% endif %} class="rounded border-gray-300 text-primary focus:ring-primary h-3 w-3">
-                </div>
-                <div id="date-inputs" class="space-y-2 {% if request.args.get('enable_date_filter') != 'true' %}opacity-50 pointer-events-none{% endif %}">
-                    <div class="space-y-1">
-                        <label class="text-[8px] text-gray-500 uppercase">From Date</label>
-                        <input type="date" id="filter-from-date" value="{{ request.args.get('from_date', '') }}" class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-1.5">
-                    </div>
-                    <div class="space-y-1">
-                        <label class="text-[8px] text-gray-500 uppercase">To Date</label>
-                        <input type="date" id="filter-to-date" value="{{ request.args.get('to_date', '') }}" class="w-full bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 rounded text-xs focus:ring-0 focus:border-primary p-1.5">
-                    </div>
-                </div>
-            </div>
         </div>
     </div>
     <div class="p-4 border-t border-gray-200 dark:border-gray-800">
@@ -284,5 +266,5 @@
     window.OLD_GOLD_FILTER_OPTIONS = {{ filter_options|tojson }};
 </script>
 <script src="{{ url_for('static', filename='js/custom.multiselect.js') }}"></script>
-<script src="{{ url_for('static', filename='js/location_wise_old_gold_settlement_transfer.js', v='20261027-export-1') }}"></script>
+<script src="{{ url_for('static', filename='js/location_wise_old_gold_settlement_transfer.js', v='20261215-1') }}"></script>
 {% endblock %}

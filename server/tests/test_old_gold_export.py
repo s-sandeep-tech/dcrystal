@@ -107,7 +107,7 @@ class OldGoldExportTests(unittest.TestCase):
         self.assertEqual(sheet['M4'].fill.fgColor.rgb, '00E7E6E6')
         self.assertEqual(sheet.column_dimensions['C'].width, 17)
 
-    def test_all_applied_filters_are_shared_with_report(self):
+    def test_export_applies_report_filters_and_ignores_legacy_date_range(self):
         self.add()
         self.add(office='RO B', locationname='SHOP B')
         self.add(division='Silver')
@@ -116,7 +116,9 @@ class OldGoldExportTests(unittest.TestCase):
             'division': 'Gold', 'group': 'OLD GOLD', 'purity': '920', 'search': 'SHOP A',
             'enable_date_filter': 'true', 'from_date': '2026-10-26', 'to_date': '2026-10-26'})
         self.assertEqual(sheet.max_row, 4)
-        self.assertEqual(sheet['M3'].value, 1.125)
+        self.assertEqual(sheet['C3'].value, 1.125)
+        self.assertEqual(sheet['E3'].value, 1.125)
+        self.assertEqual(sheet['M3'].value, 2.25)
 
     def test_null_today_future_dates_match_overall_report_totals(self):
         for age in (None, 0, -1):
@@ -140,12 +142,13 @@ class OldGoldExportTests(unittest.TestCase):
         with patch('app.utils.decorators.get_user_permissions', return_value=set()):
             self.assertEqual(self.client.post('/api/export', json={}, headers=self.headers).status_code, 403)
 
-    def test_queue_whitelists_filters_ignores_forged_identity_and_pagination(self):
+    def test_queue_whitelists_filters_and_uses_authenticated_identity(self):
         with patch('app.utils.decorators.get_user_permissions', return_value={'report.export'}), \
              patch.object(report, 'redis_client') as redis:
             response = self.client.post('/api/export', headers=self.headers, json={
                 'user_id': 'someone-else', 'as_of': '2000-01-01', 'socket_id': 'socket-1',
-                'filters': {'office': 'RO A', 'page': '2', 'per_page': '1'}})
+                'filters': {'office': 'RO A', 'page': '2', 'per_page': '1',
+                            'enable_date_filter': 'true', 'from_date': 'invalid', 'to_date': '2026-10-27'}})
         self.assertEqual(response.status_code, 200)
         queue, raw = redis.rpush.call_args.args
         payload = json.loads(raw)
@@ -155,11 +158,10 @@ class OldGoldExportTests(unittest.TestCase):
         self.assertEqual(payload['filters'], {'office': 'RO A'})
         self.assertNotEqual(payload['as_of'], '2000-01-01')
 
-    def test_queue_rejects_bad_dates_and_filter_types(self):
+    def test_queue_rejects_bad_filter_types(self):
         with patch('app.utils.decorators.get_user_permissions', return_value={'report.export'}), \
              patch.object(report, 'redis_client') as redis:
-            for data in ({'filters': []}, {'filters': {'office': ['RO A']}},
-                         {'filters': {'enable_date_filter': 'true', 'from_date': '2026-10-28', 'to_date': '2026-10-27'}}):
+            for data in ({'filters': []}, {'filters': {'office': ['RO A']}}):
                 self.assertEqual(self.client.post('/api/export', json=data, headers=self.headers).status_code, 400)
             redis.rpush.assert_not_called()
 

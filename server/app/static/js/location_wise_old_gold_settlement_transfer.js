@@ -23,7 +23,7 @@ async function exportOldGoldToExcel() {
         const params = new URLSearchParams(window.location.search);
         const filters = {};
         for (const key of ['office', 'location', 'locationtype', 'division', 'group', 'purity',
-            'search', 'from_date', 'to_date', 'enable_date_filter', 'sort_by', 'sort_order']) {
+            'search', 'sort_by', 'sort_order']) {
             if (params.has(key)) filters[key] = params.get(key);
         }
         const response = await fetch('/api/location-wise-old-gold-settlement-transfer/export', {
@@ -333,24 +333,15 @@ function applyGlobalFilters() {
 
     const filterMappings = {
         'group': 'filter-group',
-        'search': 'hierarchy-search',
-        'from_date': 'filter-from-date',
-        'to_date': 'filter-to-date',
-        'enable_date_filter': 'enable-date-filter'
+        'search': 'hierarchy-search'
     };
 
     for (const [param, id] of Object.entries(filterMappings)) {
         const el = document.getElementById(id);
         if (!el) continue;
 
-        let val;
-        if (el.type === 'checkbox') {
-            val = el.checked ? 'true' : 'false';
-        } else {
-            val = el.value.trim();
-        }
-
-        if (val && val !== 'false') {
+        const val = el.value.trim();
+        if (val) {
             urlParams.set(param, val);
         } else {
             urlParams.delete(param);
@@ -371,10 +362,7 @@ function applyGlobalFilters() {
 }
 
 function resetGlobalFilters() {
-    const inputs = [
-        'filter-group', 'hierarchy-search',
-        'filter-from-date', 'filter-to-date'
-    ];
+    const inputs = ['filter-group', 'hierarchy-search'];
 
     inputs.forEach(id => {
         const el = document.getElementById(id);
@@ -383,25 +371,9 @@ function resetGlobalFilters() {
 
     Object.values(oldGoldMultiSelects).forEach(instance => instance.reset());
 
-    const dateCheckbox = document.getElementById('enable-date-filter');
-    if (dateCheckbox) dateCheckbox.checked = false;
-    toggleDateInputs();
-
     const urlParams = new URLSearchParams();
     urlParams.set('page', 1);
     updateUrlAndLoad(urlParams);
-}
-
-function toggleDateInputs() {
-    const checkbox = document.getElementById('enable-date-filter');
-    const container = document.getElementById('date-inputs');
-    if (!checkbox || !container) return;
-
-    if (checkbox.checked) {
-        container.classList.remove('opacity-50', 'pointer-events-none');
-    } else {
-        container.classList.add('opacity-50', 'pointer-events-none');
-    }
 }
 
 function onSearchInput(val) {
@@ -449,6 +421,12 @@ function initPaginationFromDOM() {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+    const url = new URL(window.location.href);
+    const legacyDateParams = ['from_date', 'to_date', 'enable_date_filter'];
+    if (legacyDateParams.some(param => url.searchParams.has(param))) {
+        legacyDateParams.forEach(param => url.searchParams.delete(param));
+        window.history.replaceState(window.history.state, '', url);
+    }
     initializeMultiSelectFilters();
     adjustZoom(0, false);
     loadViewData();
