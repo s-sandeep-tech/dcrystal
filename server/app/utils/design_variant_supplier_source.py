@@ -34,7 +34,7 @@ WHERE design_uid >= %(first)s AND design_uid <= %(through)s
 """
 
 
-def fetch_mapping_batches(connect, source_buffer, emit, batch_size=5_000, max_attempts=10):
+def fetch_mapping_batches(connect, source_buffer, emit, batch_size=1_000, max_attempts=10):
     """Keep completed batches on transient failures; return output row count.
 
     Checkpoints live for this task invocation. Each page uses its own read-only
