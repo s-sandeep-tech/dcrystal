@@ -529,7 +529,7 @@ def sync_process_level_delay_data_task() -> Dict[str, Any]:
         cur = conn.cursor(cursor_factory=RealDictCursor)
         
         emit_sync_update('processing', 'Fetching analytical data from Azure...', 20, 'process_delay')
-        query = """
+        query = """SELECT ext_view_v2.set_view_mode('Pending');
                     WITH
             qc_agg AS (
                 SELECT
@@ -542,7 +542,7 @@ def sync_process_level_delay_data_task() -> Dict[str, Any]:
                     OR BOOL_OR(qc_status_name = 'Accepted with issue') THEN 'Passed'
                 ELSE 'Not Passed'
                 END AS qc_status
-                FROM ext_view.vw_order_qc_details
+                FROM ext_view_v2.vw_order_qc_details
                 GROUP BY order_id
             ),
 
@@ -857,6 +857,7 @@ def sync_stage_level_delay_data_task() -> Dict[str, Any]:
         
         emit_sync_update('processing', 'Fetching data from Azure...', 20, 'stage_delay')
         query = """
+        SELECT ext_view_v2.set_view_mode('Pending');
 WITH
 qc_agg AS (
   SELECT
@@ -869,7 +870,7 @@ qc_agg AS (
         OR BOOL_OR(qc_status_name = 'Accepted with issue') THEN 'Passed'
       ELSE 'Not Passed'
     END AS qc_status
-  FROM ext_view.vw_order_qc_details
+  FROM ext_view_v2.vw_order_qc_details
   GROUP BY order_id
 ),
 
@@ -2466,7 +2467,7 @@ def sync_qc_delayed_data_task() -> Dict[str, Any]:
             settings_cursor.execute("SET LOCAL statement_timeout = 0")
         
         emit_sync_update('processing', 'Fetching QC data from Azure...', 20, DATA_TYPE)
-        query = """
+        query = """SELECT ext_view_v2.set_view_mode('Pending');
             WITH qc_base AS MATERIALIZED (
                 SELECT
                     vod.order_id,
@@ -2487,7 +2488,7 @@ def sync_qc_delayed_data_task() -> Dict[str, Any]:
                 FROM ext_view.vw_order_details vod
                 INNER JOIN ext_view.vw_order_product_details vopd
                     ON vopd.order_id = vod.order_id
-                LEFT JOIN ext_view.vw_order_qc_details vqd
+                LEFT JOIN ext_view_v2.vw_order_qc_details vqd
                     ON vqd.order_id = vod.order_id
                 LEFT JOIN ext_view.vw_order_supplier_invoice_summary vosis
                     ON vosis.order_id = vod.order_id
