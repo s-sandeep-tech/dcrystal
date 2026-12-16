@@ -7,7 +7,7 @@ from app.utils import sync_tasks as sync
 
 
 class QCDelayedSyncTests(unittest.TestCase):
-    def run_sync(self, pages):
+    def source_attempt(self, pages):
         connection = MagicMock()
         settings_context = MagicMock()
         query_context = MagicMock()
@@ -18,26 +18,33 @@ class QCDelayedSyncTests(unittest.TestCase):
         order.attach_mock(settings_cursor.execute, 'configure')
         order.attach_mock(cursor.execute, 'query')
         cursor.fetchmany.side_effect = pages
+        return connection, cursor, order
+
+    def run_sync(self, pages, *retry_pages):
+        attempts = [self.source_attempt(batch_pages) for batch_pages in (pages, *retry_pages)]
         session = MagicMock()
         session.execute.return_value.scalar_one.return_value = date(2026, 11, 19)
-        with patch.object(sync, 'get_external_db_connection', return_value=connection), \
+        with patch.object(sync, 'get_external_db_connection', side_effect=[a[0] for a in attempts]) as connect, \
              patch.object(sync, 'db', SimpleNamespace(session=session)), \
-             patch.object(sync, 'emit_sync_update'):
+             patch.object(sync, 'emit_sync_update'), patch.object(sync.time, 'sleep') as sleep:
             result = sync.sync_qc_delayed_data_task()
-        connection.set_session.assert_called_once_with(readonly=True, autocommit=False)
-        self.assertEqual(connection.cursor.call_args.kwargs['name'], 'qc_delayed_sync')
-        query = cursor.execute.call_args.args[0]
-        self.assertEqual(order.mock_calls, [
-            call.configure('SET LOCAL statement_timeout = 0'),
-            call.configure("SELECT ext_view_v2.set_view_mode('Pending')"),
-            call.query(query),
-        ])
-        self.assertTrue(query.lstrip().startswith('WITH qc_base AS MATERIALIZED'))
-        self.assertNotIn('set_view_mode', query)
-        connection.close.assert_called_once()
-        cursor.fetchall.assert_not_called()
-        for fetch in cursor.fetchmany.call_args_list:
-            self.assertEqual(fetch.args, (30_000,))
+        self.assertEqual(connect.call_count, len(attempts))
+        self.assertEqual(sleep.call_args_list, [call(5)] * len(retry_pages))
+        for connection, cursor, order in attempts:
+            connection.set_session.assert_called_once_with(readonly=True, autocommit=False)
+            self.assertEqual(connection.cursor.call_args.kwargs['name'], 'qc_delayed_sync')
+            query = cursor.execute.call_args.args[0]
+            self.assertEqual(order.mock_calls, [
+                call.configure('SET LOCAL statement_timeout = 0'),
+                call.configure("SELECT ext_view_v2.set_view_mode('Pending')"),
+                call.query(query),
+            ])
+            self.assertTrue(query.lstrip().startswith('WITH qc_base AS MATERIALIZED'))
+            self.assertNotIn('set_view_mode', query)
+            connection.close.assert_called_once()
+            cursor.fetchall.assert_not_called()
+            for fetch in cursor.fetchmany.call_args_list:
+                self.assertEqual(fetch.args, (30_000,))
         return result, session
 
     def test_full_and_partial_batches_preserve_source_values(self):
@@ -69,6 +76,27 @@ class QCDelayedSyncTests(unittest.TestCase):
         self.assertEqual(result['status'], 'error')
         session.query.assert_not_called()
         session.rollback.assert_called_once()
+
+    def test_recovery_conflict_rolls_back_partial_load_and_restarts(self):
+        conflict = sync.psycopg2.errors.SerializationFailure('canceling statement due to conflict with recovery')
+        result, session = self.run_sync([[{'order_id': 42}], conflict], [[{'order_id': 43}], []])
+        self.assertEqual(result, {'status': 'success', 'count': 1})
+        first, second = session.bulk_insert_mappings.call_args_list
+        self.assertEqual(first.args[1][0]['order_id'], 42)
+        self.assertEqual(second.args[1][0]['order_id'], 43)
+        session.rollback.assert_called_once()
+        session.commit.assert_called_once()
+        transaction_calls = [name for name, _, _ in session.mock_calls
+                             if name in {'bulk_insert_mappings', 'rollback', 'commit'}]
+        self.assertEqual(transaction_calls, ['bulk_insert_mappings', 'rollback', 'bulk_insert_mappings', 'commit'])
+
+    def test_recovery_conflict_stops_after_three_attempts(self):
+        conflict = sync.psycopg2.errors.SerializationFailure('canceling statement due to conflict with recovery')
+        result, session = self.run_sync([conflict], [conflict], [conflict])
+        self.assertEqual(result, {'status': 'error', 'message': str(conflict)})
+        self.assertEqual(session.rollback.call_count, 3)
+        session.query.assert_not_called()
+        session.commit.assert_not_called()
 
     def test_empty_source_replaces_snapshot(self):
         result, session = self.run_sync([[]])

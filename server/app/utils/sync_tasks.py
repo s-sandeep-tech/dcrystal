@@ -2456,18 +2456,39 @@ def sync_size_level_nip_barcode_task() -> Dict[str, Any]:
 
 
 def sync_qc_delayed_data_task() -> Dict[str, Any]:
-    """Sync QC Delayed data using the provided materialized CTE query."""
+    """Refresh the QC snapshot, retrying source serialization failures."""
+    data_type = 'qc_delayed'
+    max_attempts = 3
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return _sync_qc_delayed_attempt(data_type)
+        except Exception as exc:
+            db.session.rollback()
+            if isinstance(exc, psycopg2.errors.SerializationFailure) and attempt < max_attempts:
+                message = (f'QC Pending source read canceled (attempt {attempt}/{max_attempts}). '
+                           'Restarting the sync in 5 seconds.')
+                logger.warning('%s %s', message, exc)
+                emit_sync_update('processing', message, 5, data_type)
+                time.sleep(5)
+                continue
+
+            error_msg = str(exc)
+            logger.error('QC Delayed sync failed on attempt %s/%s: %s', attempt, max_attempts, error_msg)
+            emit_sync_update('error', f'Sync failed: {error_msg}', 0, data_type)
+            return {'status': 'error', 'message': error_msg}
+
+
+def _sync_qc_delayed_attempt(data_type):
     conn = None
-    DATA_TYPE = 'qc_delayed'
     try:
-        emit_sync_update('processing', 'Starting QC Delayed Sync...', 5, DATA_TYPE)
+        emit_sync_update('processing', 'Starting QC Delayed Sync...', 5, data_type)
         conn = get_external_db_connection()
         conn.set_session(readonly=True, autocommit=False)
         with conn.cursor() as settings_cursor:
             settings_cursor.execute("SET LOCAL statement_timeout = 0")
             settings_cursor.execute("SELECT ext_view_v2.set_view_mode('Pending')")
         
-        emit_sync_update('processing', 'Fetching QC data from Azure...', 20, DATA_TYPE)
+        emit_sync_update('processing', 'Fetching QC data from Azure...', 20, data_type)
         query = """
             WITH qc_base AS MATERIALIZED (
                 SELECT
@@ -2557,7 +2578,7 @@ def sync_qc_delayed_data_task() -> Dict[str, Any]:
                 loaded += len(rows)
                 logger.info('QC Delayed: loaded %s rows, awaiting commit.', loaded)
                 emit_sync_update('processing', f'Loaded {loaded:,} QC Delayed records. Importing in batches...',
-                                 60, DATA_TYPE)
+                                 60, data_type)
                 del records, rows
                 rows = cur.fetchmany(batch_size)
 
@@ -2565,16 +2586,11 @@ def sync_qc_delayed_data_task() -> Dict[str, Any]:
         db.session.commit()
         logger.info('Synced %s QC Delayed rows in %.2f seconds.',
                     loaded, time.monotonic() - start_time)
-        emit_sync_update('success', f'QC Delayed Sync completed! {loaded} records updated.', 100, DATA_TYPE)
+        emit_sync_update('success', f'QC Delayed Sync completed! {loaded} records updated.', 100, data_type)
         return {"status": "success", "count": loaded}
-    except Exception as e:
-        db.session.rollback()
-        error_msg = str(e)
-        logger.error(f"QCDelayed Sync error: {error_msg}")
-        emit_sync_update('error', f'Sync failed: {error_msg}', 0, DATA_TYPE)
-        return {"status": "error", "message": error_msg}
     finally:
-        if conn: conn.close()
+        if conn is not None:
+            conn.close()
 
 def sync_order_processing_pending_data_task():
     """Sync Order Processing Pending Report data from External Azure DB."""
