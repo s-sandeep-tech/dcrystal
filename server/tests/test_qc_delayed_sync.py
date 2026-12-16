@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 from app.utils import sync_tasks as sync
 
@@ -9,7 +9,14 @@ from app.utils import sync_tasks as sync
 class QCDelayedSyncTests(unittest.TestCase):
     def run_sync(self, pages):
         connection = MagicMock()
-        cursor = connection.cursor.return_value.__enter__.return_value
+        settings_context = MagicMock()
+        query_context = MagicMock()
+        connection.cursor.side_effect = [settings_context, query_context]
+        settings_cursor = settings_context.__enter__.return_value
+        cursor = query_context.__enter__.return_value
+        order = MagicMock()
+        order.attach_mock(settings_cursor.execute, 'configure')
+        order.attach_mock(cursor.execute, 'query')
         cursor.fetchmany.side_effect = pages
         session = MagicMock()
         session.execute.return_value.scalar_one.return_value = date(2026, 11, 19)
@@ -19,6 +26,14 @@ class QCDelayedSyncTests(unittest.TestCase):
             result = sync.sync_qc_delayed_data_task()
         connection.set_session.assert_called_once_with(readonly=True, autocommit=False)
         self.assertEqual(connection.cursor.call_args.kwargs['name'], 'qc_delayed_sync')
+        query = cursor.execute.call_args.args[0]
+        self.assertEqual(order.mock_calls, [
+            call.configure('SET LOCAL statement_timeout = 0'),
+            call.configure("SELECT ext_view_v2.set_view_mode('Pending')"),
+            call.query(query),
+        ])
+        self.assertTrue(query.lstrip().startswith('WITH qc_base AS MATERIALIZED'))
+        self.assertNotIn('set_view_mode', query)
         connection.close.assert_called_once()
         cursor.fetchall.assert_not_called()
         for fetch in cursor.fetchmany.call_args_list:

@@ -2465,9 +2465,10 @@ def sync_qc_delayed_data_task() -> Dict[str, Any]:
         conn.set_session(readonly=True, autocommit=False)
         with conn.cursor() as settings_cursor:
             settings_cursor.execute("SET LOCAL statement_timeout = 0")
+            settings_cursor.execute("SELECT ext_view_v2.set_view_mode('Pending')")
         
         emit_sync_update('processing', 'Fetching QC data from Azure...', 20, DATA_TYPE)
-        query = """SELECT ext_view_v2.set_view_mode('Pending');
+        query = """
             WITH qc_base AS MATERIALIZED (
                 SELECT
                     vod.order_id,
