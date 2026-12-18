@@ -1,0 +1,22 @@
+#abc-xyz { padding: 1.5rem; }
+#abc-xyz .matrix-fields { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; }
+#abc-xyz .matrix-fields label { display: grid; gap: .3rem; min-width: 9rem; }
+#abc-xyz button, #abc-xyz input, #abc-xyz select { font: inherit; padding: .35rem .55rem; }
+#abc-xyz button { cursor: pointer; }
+#abc-xyz form > button, #abc-xyz #matrix-grid { margin-top: .75rem; }
+#abc-xyz .matrix-scroll { overflow-x: auto; }
+#abc-xyz table { width: 100%; border-collapse: collapse; }
+#abc-xyz td, #abc-xyz th { padding: .45rem; border-bottom: 1px solid #8885; text-align: left; }
+#abc-xyz #matrix-grid button { width: 100%; min-width: 11rem; text-align: left; border: 1px solid #64748b; border-radius: .5rem; color: #10243a; }
+#abc-xyz [aria-pressed="true"] { outline: 2px solid #2563eb; outline-offset: 2px; }
+#abc-xyz .matrix-sparkline { font-family: monospace; white-space: nowrap; }
+#abc-xyz :is(#matrix-stock-cards, #matrix-capital) { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: .65rem; margin-bottom: 1rem; }
+#abc-xyz :is(#matrix-stock-cards, #matrix-capital) div { padding: .8rem; border: 1px solid #8899aa66; border-radius: .55rem; font-size: .85rem; }
+#abc-xyz :is(#matrix-stock-cards, #matrix-capital) strong { display: block; font-size: 1.3rem; margin-top: .3rem; }
+#abc-xyz #matrix-stock-date.warning { padding: .75rem; border-left: 4px solid #b45309; color: #78350f; background: #fffbeb; }
+#abc-xyz #matrix-detail td { white-space: nowrap; }
+#abc-xyz #matrix-detail th button { white-space: nowrap; }
+#abc-xyz #matrix-audit { margin: 1rem 0; padding: 1rem; border: 1px solid #8899aa66; border-radius: .6rem; }
+#abc-xyz #matrix-audit summary { cursor: pointer; font-weight: 600; }
+#abc-xyz #matrix-audit .matrix-scroll { max-height: 26rem; }
+#abc-xyz #matrix-capital div { background: #0d948810; }

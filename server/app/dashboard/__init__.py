@@ -8,6 +8,7 @@ from .routes import sales_tsk_performance
 from .routes import sales_tsk_monthly_analyse
 from .routes import sales_qty_abc_analysis
 from .routes import sales_xyz_drilldown
+from .routes import sales_abc_xyz_matrix
 from .routes import purchase_recommendation
 from .routes import nip_stock_trend
 

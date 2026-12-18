@@ -480,6 +480,14 @@
     "accent": "emerald",
     "reports": [
       {
+        "id": "sales-abc-xyz-matrix",
+        "title": "ABC × XYZ Matrix",
+        "href": "/sales-abc-xyz-matrix",
+        "icon": "grid_view",
+        "description": "Compare sales contribution and monthly quantity variability.",
+        "tags": ["sales", "abc", "xyz", "matrix"]
+      },
+      {
         "id": "sales-xyz-drilldown",
         "title": "ABC Analysis",
         "href": "/sales-xyz-drilldown",

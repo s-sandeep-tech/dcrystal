@@ -51,7 +51,7 @@ class CapacitySyncTests(unittest.TestCase):
         self.connection.cursor.assert_any_call(
             name='party_make_capacity_sync', cursor_factory=sync_tasks.RealDictCursor)
         self.cursor.fetchall.assert_not_called()
-        self.assertEqual([call.args for call in self.cursor.fetchmany.call_args_list], [(2000,), (2000,)])
+        self.assertEqual([call.args for call in self.cursor.fetchmany.call_args_list], [(100,), (100,)])
         record = sync_tasks.db.session.bulk_insert_mappings.call_args.args[1][0]
         self.assertEqual(record['supplier'], 'Supplier')
         self.assertEqual(record['group_name'], 'Gold')
