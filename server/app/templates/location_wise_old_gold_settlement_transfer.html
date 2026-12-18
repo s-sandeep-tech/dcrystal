@@ -27,6 +27,12 @@
             </h2>
         </div>
         <div class="flex items-center gap-3">
+            <button type="button" id="old-gold-sync" title="Sync old gold data"
+                data-url="{{ url_for('dashboard.sync_location_wise_old_gold_settlement_transfer') }}"
+                class="flex items-center gap-1.5 px-2.5 py-1.5 bg-primary hover:bg-blue-700 text-white text-[10px] font-bold rounded transition-colors shadow-sm disabled:opacity-70 disabled:cursor-wait">
+                <span class="material-symbols-outlined" style="font-size:14px" aria-hidden="true">sync</span>
+                <span id="old-gold-sync-label" aria-live="polite">Sync</span>
+            </button>
             {% if 'report.export' in permissions or 'ADMIN' in permissions %}
             <button id="old-gold-export" onclick="exportOldGoldToExcel()" title="Export all filtered shops to Excel"
                 class="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded transition-colors shadow-sm">
@@ -266,5 +272,5 @@
     window.OLD_GOLD_FILTER_OPTIONS = {{ filter_options|tojson }};
 </script>
 <script src="{{ url_for('static', filename='js/custom.multiselect.js') }}"></script>
-<script src="{{ url_for('static', filename='js/location_wise_old_gold_settlement_transfer.js', v='20261215-1') }}"></script>
+<script src="{{ url_for('static', filename='js/location_wise_old_gold_settlement_transfer.js', v='20261218-sync') }}"></script>
 {% endblock %}

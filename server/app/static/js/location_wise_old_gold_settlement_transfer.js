@@ -2,6 +2,66 @@ let currentZoom = window.getDefaultReportZoom?.() || 1.0;
 let searchTimeout;
 const oldGoldMultiSelects = {};
 
+document.getElementById('old-gold-sync')?.addEventListener('click', async function () {
+    const button = this;
+    if (button.disabled) return;
+
+    const label = document.getElementById('old-gold-sync-label');
+    const icon = button.querySelector('.material-symbols-outlined');
+    const socket = window.socket;
+    const notify = (message, type) => typeof showToast === 'function'
+        ? showToast('Old gold sync', message, type) : window.alert(message);
+    let timeout;
+
+    function finish() {
+        clearTimeout(timeout);
+        socket?.off('sync_update', onUpdate);
+        button.disabled = false;
+        label.textContent = 'Sync';
+        icon.classList.remove('animate-spin');
+    }
+
+    function onUpdate(update) {
+        if (update.type !== 'location_wise_old_gold_settlement_transfer') return;
+        if (update.status === 'processing') {
+            label.textContent = 'Syncing…';
+        } else if (update.status === 'success') {
+            finish();
+            window.location.reload();
+        } else if (update.status === 'error') {
+            finish();
+            notify('Sync failed. Check notifications for details and try again.', 'error');
+        }
+    }
+
+    button.disabled = true;
+    label.textContent = 'Queuing…';
+    icon.classList.add('animate-spin');
+    socket?.on('sync_update', onUpdate);
+    try {
+        const response = await fetch(button.dataset.url, {
+            method: 'POST',
+            headers: {Authorization: `Bearer ${localStorage.getItem('access_token') || ''}`}
+        });
+        const result = await response.json();
+        if (!button.disabled) return;
+        if (!response.ok || result.status !== 'success') {
+            finish();
+            notify('Unable to queue sync. Please try again.', 'error');
+            return;
+        }
+        if (label.textContent === 'Queuing…') label.textContent = 'Queued';
+        notify('Sync queued. The report will refresh when the update arrives.', 'success');
+        timeout = setTimeout(() => {
+            finish();
+            notify('Waiting for sync confirmation timed out. Check notifications before retrying.', 'warning');
+        }, 300000);
+    } catch {
+        finish();
+        notify('Could not confirm the sync request. Check notifications before retrying.', 'error');
+    }
+});
+
 async function exportOldGoldToExcel() {
     const button = document.getElementById('old-gold-export');
     if (!button || button.disabled) return;
