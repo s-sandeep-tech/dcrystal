@@ -5268,7 +5268,7 @@ def sync_party_make_capacity_details_task(task_type_override=None, progress_rang
         except (ValueError, TypeError):
             return 0
 
-    max_attempts = 6  # Initial attempt plus five retries.
+    max_attempts = 50  # Initial attempt plus 49 retries.
     for attempt in range(1, max_attempts + 1):
         conn = None
         try:

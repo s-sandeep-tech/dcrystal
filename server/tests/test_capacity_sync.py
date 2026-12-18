@@ -82,8 +82,8 @@ class CapacitySyncTests(unittest.TestCase):
         self.assertEqual(result['status'], 'error')
         sync_tasks.db.session.query.assert_not_called()
         sync_tasks.db.session.commit.assert_not_called()
-        self.assertEqual(sync_tasks.db.session.rollback.call_count, 6)
-        self.assertEqual(self.connection.close.call_count, 6)
+        self.assertEqual(sync_tasks.db.session.rollback.call_count, 50)
+        self.assertEqual(self.connection.close.call_count, 50)
 
     def test_new_fields_preserve_nulls_and_false(self):
         self.cursor.fetchmany.side_effect = [
@@ -124,8 +124,8 @@ class CapacitySyncTests(unittest.TestCase):
         result = sync_tasks.sync_party_make_capacity_details_task()
         self.assertEqual(result['status'], 'error')
         sync_tasks.db.session.commit.assert_not_called()
-        self.assertEqual(sync_tasks.db.session.rollback.call_count, 6)
-        self.assertEqual(self.connection.close.call_count, 6)
+        self.assertEqual(sync_tasks.db.session.rollback.call_count, 50)
+        self.assertEqual(self.connection.close.call_count, 50)
 
 
 if __name__ == '__main__':
