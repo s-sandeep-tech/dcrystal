@@ -133,21 +133,32 @@
             for (const xyz of 'XYZ') {
                 const cell = abc + xyz;
                 const total = totals[cell];
-                const button = append(append(row, 'td'), 'button', cell + ' · ' + number(total.count) + ' groups');
+                const button = append(append(row, 'td'), 'button');
                 button.type = 'button';
-                button.style.background = `hsl(211 75% ${97 - 25 * Math.abs(total[color.value]) / max}%)`;
+                button.style.setProperty('--intensity', (5 + 24 * Math.abs(total[color.value]) / max) + '%');
                 button.setAttribute('aria-pressed', String(selected === cell));
                 button.onclick = () => select(cell);
-                append(button, 'div', `${number(total.pieces)} pcs · ${number(total.contribution)}%`);
-                append(button, 'div', `${number(total.weight)} kg · ₹${number(total.turnover)} turnover`);
                 const members = grouped[cell] || [];
                 const amount = capital(members);
-                append(button, 'div', `Recorded ${amount.value} · Coverage ${amount.coverage}`);
-                const share = sumKnown(members, 'capital_share');
-                append(button, 'div', share == null ? 'Capital share —' : `Capital share ${number(share)}%`);
-                append(button, 'div', `Stock ${knownSum(members, 'stock')} pcs · ${knownSum(members, 'stock_weight')} kg`);
-                append(button, 'div', `Provision ${knownSum(members, 'provision')} pcs · Gap ${knownSum(members, 'gap')}`);
-                append(button, 'div', `₹${number(total.profit)} profit / TSK`);
+                const top = append(button, 'div');
+                append(top, 'strong', cell);
+                append(top, 'span', number(total.count) + (total.count === 1 ? ' group' : ' groups'));
+                const middle = append(button, 'div');
+                append(middle, 'b', number(total.pieces) + ' pcs');
+                append(middle, 'span', number(total.contribution) + '%');
+                const bottom = append(button, 'div');
+                append(bottom, 'span', 'Stock ' + knownSum(members, 'stock'));
+                append(bottom, 'span', amount.value);
+                button.title = [
+                    'Sold ' + number(total.weight) + ' kg',
+                    'Turnover ₹' + number(total.turnover),
+                    'Profit ₹' + number(total.profit),
+                    'Stock ' + knownSum(members, 'stock_weight') + ' kg',
+                    'Provision ' + knownSum(members, 'provision') + ' pcs',
+                    'Gap ' + knownSum(members, 'gap') + ' pcs',
+                    'Coverage ' + amount.coverage,
+                    'Capital share (%) ' + knownSum(members, 'capital_share')
+                ].join(' · ');
             }
         }
         const nonmoving = find('matrix-nonmoving');
@@ -157,7 +168,15 @@
         const unclassified = find('matrix-unclassified');
         unclassified.textContent = `Unclassified · ${count}`;
         unclassified.setAttribute('aria-pressed', String(selected === 'Unclassified'));
+        find('mx-all').setAttribute('aria-pressed', String(!selected));
         const total = rollup(data.rows);
+        const overview = find('mx-overview');
+        overview.replaceChildren();
+        const amount = capital(data.rows);
+        for (const [label, value] of [
+            ['Sold pieces', number(total.pieces)], ['In-shop pieces', knownSum(data.rows, 'stock')],
+            ['Recorded capital', amount.value], ['Valuation coverage', amount.coverage]
+        ]) append(append(overview, 'div', label), 'strong', value);
         find('matrix-summary').textContent =
             `${number(total.count)} groups · ${number(total.pieces)} pieces · AX ${number(totals.AX.contribution)}% · AZ ${number(totals.AZ.contribution)}% · ${totals.CZ.count} CZ groups`;
     }
@@ -187,7 +206,13 @@
         const table = find('matrix-detail');
         table.replaceChildren();
         const headings = append(append(table, 'thead'), 'tr');
+        const view = find('mx-view').value;
+        const visible = index => index < 3 || view === 'All'
+            || (view === 'Sales' && (index <= 10 || index === labels.length - 1))
+            || (view === 'Inventory' && index >= 11 && index <= 20)
+            || (view === 'Valuation' && index >= 21 && index < labels.length - 1);
         labels.forEach((label, index) => {
+            if (!visible(index)) return;
             const th = append(headings, 'th');
             if (index === labels.length - 1) { th.textContent = label; return; }
             if (sortColumn === index) th.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
@@ -202,7 +227,10 @@
         const body = append(table, 'tbody');
         for (const row of rows.slice(page * pageSize, (page + 1) * pageSize)) {
             const tr = append(body, 'tr');
-            values(row).forEach((value, index) => append(tr, 'td', index < 2 || [18, 19, 21].includes(index) ? value : number(value)));
+            values(row).forEach((value, index) => {
+                if (visible(index)) append(tr, 'td', index < 2 || [18, 19, 21].includes(index) ? value : number(value));
+            });
+            if (!visible(labels.length - 1)) continue;
             const max = Math.max(1, ...row.monthly.map(Number));
             const trend = row.monthly.map(value => value == null ? '?' :
                 '▁▂▃▄▅▆▇█'[Math.max(0, Math.round(7 * Number(value) / max))]).join('');
@@ -305,6 +333,9 @@
         applied = params;
         resetAudit();
         if (refresh) params.set('refresh', '1');
+        find('matrix-download').disabled = true;
+        find('mx-period').textContent = params.get('start') + ' – ' + params.get('end') + ' · '
+            + form.elements.basis.selectedOptions[0].text + ' · ' + form.elements.depth.selectedOptions[0].text;
         status.textContent = 'Loading sales data…';
         find('matrix-results').hidden = true;
         try {
@@ -324,6 +355,7 @@
             renderInventory();
             renderGrid();
             renderDetails();
+            find('matrix-download').disabled = false;
             find('matrix-results').hidden = false;
         } catch (error) {
             if (!controller.signal.aborted) status.textContent = error.message;
@@ -346,13 +378,30 @@
                 if (!options.length) append(filter, 'option', 'No values').disabled = true;
                 loadedPeriod = period;
             } catch (error) {
-                status.textContent = error.message;
+                find('mx-feedback').textContent = error.message;
             } finally {
                 loading = false;
             }
         });
     }
-    form.onsubmit = event => { event.preventDefault(); load(event.submitter?.name === 'refresh'); };
+    const drawer = find('mx-drawer');
+    find('mx-open').onclick = () => drawer.showModal();
+    find('mx-close').onclick = () => drawer.close();
+    form.addEventListener('invalid', event => {
+        if (drawer.contains(event.target) && !drawer.open) drawer.showModal();
+    }, true);
+    form.onsubmit = event => {
+        event.preventDefault();
+        drawer.close();
+        load(event.submitter?.name === 'refresh');
+    };
+    find('mx-all').onclick = () => select('');
+    find('mx-view').onchange = () => {
+        sortColumn = 2;
+        direction = -1;
+        page = 0;
+        renderDetails();
+    };
     stockFilter.onchange = () => { page = 0; renderDetails(); };
     find('matrix-nonmoving').onclick = () => select('Non-moving');
     color.onchange = renderGrid;

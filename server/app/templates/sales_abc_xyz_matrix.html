@@ -1,15 +1,23 @@
 {% extends "base.html" %}
 {% block title %}ABC × XYZ Matrix{% endblock %}
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/sales_abc_xyz_matrix.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/sales_abc_xyz_matrix.css', v='4') }}">
 {% endblock %}
 {% block content %}
 <main id="abc-xyz" data-api="{{ url_for('dashboard.sales_abc_xyz_matrix_data', segment='matrix') }}"
       data-discrepancies="{{ url_for('dashboard.sales_abc_xyz_matrix_data', segment='discrepancies') }}"
       data-options="{{ url_for('dashboard.sales_abc_xyz_matrix_data', segment='options') }}">
-  <h1>ABC × XYZ Matrix</h1>
-  <p>Compare sales contribution with month-to-month variability in invoiced pieces.</p>
+  <header class="mx-bar">
+    <div><h1>ABC × XYZ Matrix</h1><p id="mx-period">Sales contribution and monthly demand variability</p></div>
+    <div class="mx-tools">
+      <button id="mx-open" type="button"><span class="material-symbols-outlined" aria-hidden="true">tune</span> Filters</button>
+      <button form="matrix-filters" type="submit" name="refresh" value="1"><span class="material-symbols-outlined" aria-hidden="true">refresh</span> Refresh</button>
+      <button type="button" id="matrix-download" disabled><span class="material-symbols-outlined" aria-hidden="true">download</span> Export CSV</button>
+    </div>
+  </header>
+  <div class="mx-body">
   <form id="matrix-filters">
+    <div class="mx-quick">
     <div class="matrix-fields">
       <label>From <input type="date" name="start" value="{{ start }}" max="{{ end }}" required></label>
       <label>Through <input type="date" name="end" value="{{ end }}" max="{{ end }}" required></label>
@@ -23,21 +31,29 @@
       </select></label>
       <label>ABC ranking <select name="scope"><option value="overall">Overall</option><option value="parent">Within parent</option></select></label>
     </div>
-    <details>
-      <summary>Thresholds and sales filters</summary>
+      <button class="mx-primary" type="submit">Apply</button>
+    </div>
+    <dialog id="mx-drawer" aria-labelledby="mx-title">
+      <div class="mx-bar"><h2 id="mx-title">Report filters</h2><button type="button" id="mx-close">Close</button></div>
+      <div class="mx-options">
+      <h3>Classification &amp; stock cover</h3>
       <div class="matrix-fields">
         <label>Low cover below (days)<input type="number" name="low" value="30" min="1" max="3649" required></label>
         <label>Excess cover above (days)<input type="number" name="high" value="90" min="2" max="3650" required></label>
         {% for key, label, value in [('a','A cumulative %',80), ('b','B cumulative %',95), ('x','X maximum CV %',50), ('y','Y maximum CV %',100)] %}
         <label>{{ label }} <input type="number" name="{{ key }}" value="{{ value }}" min="0" step="any" required></label>
         {% endfor %}
+      </div>
+      <h3>Sales filters</h3>
+      <p id="mx-feedback" role="status">Select one or more values. Leave blank for all.</p>
+      <div class="matrix-fields">
         {% for key, (_, label) in report.FILTERS.items() %}
         <label>{{ label }} <select name="{{ key }}" data-filter multiple size="3"><option value="" disabled>Load values on focus</option></select></label>
         {% endfor %}
       </div>
-    </details>
-    <button type="submit">Apply filters</button>
-    <button type="submit" name="refresh" value="1">Refresh source</button>
+      </div>
+      <footer class="mx-bar"><button type="reset">Reset filters</button><button class="mx-primary" type="submit">Apply filters</button></footer>
+    </dialog>
   </form>
   <p id="matrix-status" role="status"></p>
   <details id="matrix-audit">
@@ -54,45 +70,56 @@
   </details>
   <section id="matrix-results" hidden>
     <p id="matrix-stock-date" role="status"></p>
-    <h2>Recorded in-shop capital</h2>
-    <div id="matrix-capital"></div>
+    <div id="mx-overview"></div>
+    <div class="mx-panel">
+    <div class="mx-bar"><div><h2>Demand matrix</h2><p id="matrix-summary"></p></div>
+    <label>Cell shading <select id="matrix-color">
+      <option value="count">Groups</option><option value="contribution">Contribution</option>
+      {% for key, label in report.METRICS.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+    </select></label></div>
+    <div id="matrix-grid" class="matrix-scroll"></div>
+    <div class="mx-tools mx-classes"><button type="button" id="mx-all">All groups</button>
+    <button type="button" id="matrix-unclassified">Unclassified</button>
+    <button type="button" id="matrix-nonmoving">Non-moving</button>
+    </div></div>
+    <details><summary>Capital &amp; valuation</summary><div id="matrix-capital"></div>
     <p>Coverage is the share of in-shop weight with a positive recorded amount. Capital shares use the recorded total.
     The gap compares capital share with the selected ABC contribution in percentage points.
     Excess-cover capital includes the full recorded amount of groups above the limit. Missing values stay unvalued.</p>
+    </details>
+    <details><summary>Stock &amp; cover</summary>
     <div id="matrix-stock-cards"></div>
-    <details><summary>How inventory is calculated</summary>
+
       <p>Stock and provision use the latest local extract across selected locations. Update dates describe source rows.
       Stock and provision weights are gross kg. Sold weight is net kg. Gap equals provision less in-shop pieces.</p>
       <p>Cover divides in-shop pieces by average daily or monthly sales over the selected period.
       Estimated excess kg uses average in-shop weight per piece for units above the upper cover limit. Positive stock with zero recorded sales is non-moving. Missing matches, restricted inventory and invalid quantities show as unavailable.
       Stock totals include known quantities only. Review the snapshot date before acting.</p>
     </details>
-    <p id="matrix-summary"></p>
     <details><summary>Monthly data coverage</summary><ul id="matrix-coverage"></ul>
       <p>Coverage checks for invoice rows and valid quantities in the selected locations and access scope.
       A month with invoice activity can still have incomplete data. Sales variability can also reflect stockouts or seasonality.</p>
     </details>
-    <label>Cell shading <select id="matrix-color">
-      <option value="count">Groups</option><option value="contribution">Contribution</option>
-      {% for key, label in report.METRICS.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
-    </select></label>
-    <div id="matrix-grid" class="matrix-scroll"></div>
-    <button type="button" id="matrix-unclassified">Unclassified</button>
-    <button type="button" id="matrix-nonmoving">Non-moving</button>
+    <div class="mx-panel">
+    <div class="mx-bar">
     <h2 id="matrix-detail-title">Product groups</h2>
+    <label>Columns <select id="mx-view"><option>Sales</option><option>Inventory</option><option>Valuation</option><option>All</option></select></label>
+    </div><div class="mx-tools mx-detail-tools">
     <label>Valuation <select id="matrix-valuation"><option value="">All valuations</option>
       {% for status in ['Complete', 'Partial', 'Unvalued', 'No stock', 'Unavailable'] %}
       <option>{{ status }}</option>{% endfor %}
     </select></label>
     <label>Stock status <select id="matrix-stock-filter"><option value="">All statuses</option></select></label>
     <label>Search groups <input id="matrix-search" type="search"></label>
-    <button type="button" id="matrix-download">Export CSV for Excel</button>
+    </div>
     <div class="matrix-scroll"><table id="matrix-detail"></table></div>
-    <p><button type="button" id="matrix-prev">Previous</button>
+    <p class="mx-tools mx-pages"><button type="button" id="matrix-prev">Previous</button>
        <span id="matrix-page"></span> <button type="button" id="matrix-next">Next</button></p>
+    </div>
   </section>
+  </div>
 </main>
 {% endblock %}
 {% block extra_scripts %}
-<script defer src="{{ url_for('static', filename='js/sales_abc_xyz_matrix.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/sales_abc_xyz_matrix.js', v='4') }}"></script>
 {% endblock %}
