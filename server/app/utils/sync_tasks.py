@@ -5284,7 +5284,7 @@ def sync_party_make_capacity_details_task(task_type_override=None, progress_rang
             today = date.today()
             now = datetime.utcnow()
             loaded = 0
-            batch_size = 100
+            batch_size = 10
             with conn.cursor(name='party_make_capacity_sync', cursor_factory=RealDictCursor) as cursor:
                 cursor.execute("SELECT * FROM ext_view.vw_party_make_capacity_details")
                 source_rows = cursor.fetchmany(batch_size)
