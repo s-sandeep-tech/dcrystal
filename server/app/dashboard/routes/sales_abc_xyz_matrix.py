@@ -35,7 +35,7 @@ def sales_abc_xyz_matrix_data(segment):
         if segment == 'options' and field not in report.FILTERS:
             raise ValueError('Choose a valid filter.')
         digest = sha256(current_app.json.dumps((filters, settings, field), sort_keys=True).encode()).hexdigest()
-        key = f'sales-abc-xyz-matrix:v3:{segment}:{digest}'
+        key = f'sales-abc-xyz-matrix:v4:{segment}:{digest}'
         refresh = request.args.get('refresh') == '1'
         try:
             cached = None if refresh else redis_client.get(key)

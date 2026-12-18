@@ -334,12 +334,15 @@
         resetAudit();
         if (refresh) params.set('refresh', '1');
         find('matrix-download').disabled = true;
-        find('mx-period').textContent = params.get('start') + ' – ' + params.get('end') + ' · '
+        find('mx-period').textContent = 'FY to date · XYZ uses completed months · '
             + form.elements.basis.selectedOptions[0].text + ' · ' + form.elements.depth.selectedOptions[0].text;
         status.textContent = 'Loading sales data…';
         find('matrix-results').hidden = true;
         try {
             data = await get(root.dataset.api, params, controller.signal);
+            root.querySelector('.mx-fy strong').textContent = [data.start, data.end].map(day =>
+                new Date(day + 'T00:00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'})
+            ).join(' – ');
             selected = '';
             page = 0;
             sortColumn = 2;
@@ -349,9 +352,10 @@
             for (const month of data.coverage) {
                 append(coverage, 'li', `${month.month} · ${number(month.invoices)} invoice rows · ${number(month.invalid_qty)} invalid quantities`);
             }
-            const missing = data.coverage.filter(month => !month.observed).map(month => month.month);
+            const history = data.partial ? data.coverage.slice(0, -1) : data.coverage;
+            const missing = history.filter(month => !month.observed).map(month => month.month);
             status.textContent = missing.length ? 'XYZ coverage check failed for ' + missing.join(', ') :
-                data.months.length < 2 ? 'XYZ requires at least two complete months.' : '';
+                history.length < 2 ? 'XYZ requires at least two complete months.' : '';
             renderInventory();
             renderGrid();
             renderDetails();
@@ -366,7 +370,7 @@
         let loadedPeriod, loading;
         filter.addEventListener('focus', async () => {
             const params = new URLSearchParams(new FormData(form));
-            const period = params.get('start') + '/' + params.get('end');
+            const period = find('matrix-filters').querySelector('.mx-fy').textContent;
             if (loadedPeriod === period || loading) return;
             loading = true;
             params.set('field', filter.name);

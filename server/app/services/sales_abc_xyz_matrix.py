@@ -1,4 +1,5 @@
 """Classify product groups from monthly sales observations."""
+from calendar import monthrange
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -13,22 +14,18 @@ METRICS = {'pieces': 'Sold quantity', 'weight': 'Sold weight', 'turnover': 'Net 
 
 
 def defaults():
-    _, today = sales.defaults()
-    return date(today.year - 1, today.month, 1), today.replace(day=1) - timedelta(days=1)
+    return sales.defaults()
 
 
 def parse(args):
     args = args.copy()
     start, end = defaults()
-    args.setdefault('start', start.isoformat())
-    args.setdefault('end', end.isoformat())
+    args['start'] = start.isoformat()
+    args['end'] = end.isoformat()
     args.setdefault('branch_type_set', '1')
     args.pop('trans_type', None)
     args.pop('trans_type_all', None)
     filters = sales.parse_filters(args)
-    start, end = filters['start'], filters['end']
-    if start.day != 1 or (end + timedelta(days=1)).day != 1 or end > defaults()[1]:
-        raise ValueError('Select completed calendar months.')
     depth = int(args.get('depth', 3))
     basis = args.get('basis', 'pieces')
     scope = args.get('scope', 'overall')
@@ -51,7 +48,7 @@ def months_between(start, end):
             for index in range(start.year * 12 + start.month - 1, end.year * 12 + end.month)]
 
 
-def classify(records, months, observed, basis, scope, limits):
+def classify(records, months, observed, basis, scope, limits, *, partial=False):
     a, b, x, y = limits
     groups = {}
     for row in records:
@@ -80,9 +77,10 @@ def classify(records, months, observed, basis, scope, limits):
                 running += value
             series = [group['series'].get(month, 0) if month in observed else None for month in months]
             active = sum(value is not None and value > 0 for value in series)
-            complete = len(months) >= 2 and all(value is not None and value >= 0 for value in series)
-            average = mean(series) if complete else None
-            deviation = pstdev(series) if complete else None
+            history = series[:-1] if partial else series
+            complete = len(history) >= 2 and all(value is not None and value >= 0 for value in history)
+            average = mean(history) if complete else None
+            deviation = pstdev(history) if complete else None
             cv = 100 * deviation / average if average else None
             xyz = ('X' if cv <= x else 'Y' if cv <= y else 'Z') if cv is not None else None
             del group['series']
@@ -140,10 +138,13 @@ def matrix(cur, filters, depth, basis, scope, limits):
         raise sales.SourceDataError('Too many monthly groups. Narrow the filters or choose a higher grouping.')
     if any(row['invalid_turnover'] for row in records):
         raise sales.SourceDataError('Source turnover is missing or sales-return signs differ from configuration.')
-    rows = classify((dict(row, depth=depth) for row in records), months, observed, basis, scope, limits)
+    end = filters['end']
+    partial = end.day < monthrange(end.year, end.month)[1]
+    rows = classify((dict(row, depth=depth) for row in records), months, observed, basis, scope, limits,
+                    partial=partial)
     if len(rows) > sales.MAX_SIBLINGS:
         raise sales.SourceDataError('Too many product groups. Narrow the filters or choose a higher grouping.')
-    return dict(rows=rows, months=[month.isoformat()[:7] for month in months],
+    return dict(rows=rows, start=filters['start'].isoformat(), end=end.isoformat(), partial=partial, months=[month.isoformat()[:7] for month in months],
                 coverage=[dict(month=month.isoformat()[:7], invoices=observations.get(month, {}).get('invoices', 0),
                                invalid_qty=observations.get(month, {}).get('invalid_qty', 0),
                                observed=month in observed) for month in months])
@@ -296,7 +297,8 @@ def enrich_inventory(data, filters, depth):
         if None not in key:
             index[key] = record
     days = (filters['end'] - filters['start']).days + 1
-    months = len(data['months'])
+    end = filters['end']
+    months = len(data['months']) - 1 + Decimal(end.day) / monthrange(end.year, end.month)[1]
     complete = all(month['observed'] for month in data['coverage'])
     if len(index) < len(records):
         warning += ' Some inventory groups have incomplete or duplicate identifiers.'
@@ -329,8 +331,6 @@ def apply_stock(row, record, complete, days, months, filters):
         row[field] = record[field] if record else None
     stock, sold = row['stock'], row['pieces']
     row.update(excess_weight=None, gap=None, cover_days=None, cover_months=None, status='Unavailable', action='Check stock match')
-    if complete:
-        row['average'] = Decimal(sold) / months
     if stock is None:
         return
     if row['provision'] is not None:

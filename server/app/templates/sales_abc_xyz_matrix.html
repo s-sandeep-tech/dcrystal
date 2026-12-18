@@ -19,8 +19,7 @@
   <form id="matrix-filters">
     <div class="mx-quick">
     <div class="matrix-fields">
-      <label>From <input type="date" name="start" value="{{ start }}" max="{{ end }}" required></label>
-      <label>Through <input type="date" name="end" value="{{ end }}" max="{{ end }}" required></label>
+      <div class="mx-fy">Financial year to date<strong>{{ start.strftime('%d %b %Y') }} – {{ end.strftime('%d %b %Y') }}</strong></div>
       <label>ABC basis <select name="basis">
         {% for key, label in report.METRICS.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
       </select></label>
@@ -92,7 +91,7 @@
 
       <p>Stock and provision use the latest local extract across selected locations. Update dates describe source rows.
       Stock and provision weights are gross kg. Sold weight is net kg. Gap equals provision less in-shop pieces.</p>
-      <p>Cover divides in-shop pieces by average daily or monthly sales over the selected period.
+      <p>Cover uses financial-year sales through today, prorating the current month. Mean, standard deviation and XYZ use completed months only.
       Estimated excess kg uses average in-shop weight per piece for units above the upper cover limit. Positive stock with zero recorded sales is non-moving. Missing matches, restricted inventory and invalid quantities show as unavailable.
       Stock totals include known quantities only. Review the snapshot date before acting.</p>
     </details>

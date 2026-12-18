@@ -64,7 +64,9 @@
     & .mx-body { min-height: 0; overflow: auto; padding: 12px 14px 22px; }
     & .mx-quick { align-items: end; margin-bottom: 10px; }
     & .matrix-fields { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    & .mx-quick .matrix-fields { flex: 1; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    & .mx-quick .matrix-fields { flex: 1; grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr)); }
+    & .mx-fy { color: var(--muted); font-size: 11px; }
+    & .mx-fy strong { font-size: 12px; margin-top: 6px; }
     & label { color: var(--muted); font-size: 11px; font-weight: 550; }
     & .matrix-fields label { display: grid; gap: 3px; min-width: 0; }
     & label :is(input, select) { font-size: 12px; font-weight: 400; }
