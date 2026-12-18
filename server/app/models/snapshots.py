@@ -3603,6 +3603,8 @@ class PartyMakeCapacityDetailsSnapshot(db.Model):
     invoice_pending_wt = db.Column(db.Numeric(), default=0.0)
     receipt_pending_pcs = db.Column(db.BigInteger, default=0)
     receipt_pending_wt = db.Column(db.Numeric(), default=0.0)
+    delivered_pcs = db.Column(db.BigInteger)
+    delivered_wt = db.Column(db.Numeric())
     total_pcs = db.Column(db.BigInteger, default=0)
     total_wt = db.Column(db.Numeric(), default=0.0)
 

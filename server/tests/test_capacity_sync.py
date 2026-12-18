@@ -34,6 +34,7 @@ class CapacitySyncTests(unittest.TestCase):
             'supplier': ' Supplier ', 'make': 'Make', 'group': 'Gold',
             'party_capacity_kg': '2.5', 'receipt_pending_wt': '12.345',
             'process_pending_pcs': '4', 'is_msme': False,
+            'delivered_weight': '1234.567', 'delivered_pieces': '12',
             'actual_capacity_kg': Decimal('123456789012.345'),
             'current_capacity': Decimal('7.125'),
             'correction_pcs': 9223372036854775807,
@@ -56,6 +57,8 @@ class CapacitySyncTests(unittest.TestCase):
         self.assertEqual(record['group_name'], 'Gold')
         self.assertEqual(record['party_capacity_kg'], 2.5)
         self.assertEqual(record['receipt_pending_wt'], Decimal('12.345'))
+        self.assertEqual(record['delivered_wt'], Decimal('1234.567'))
+        self.assertEqual(record['delivered_pcs'], 12)
         self.assertEqual(record['actual_capacity_kg'], Decimal('123456789012.345'))
         self.assertEqual(record['current_capacity'], Decimal('7.125'))
         self.assertEqual(record['correction_pcs'], 9223372036854775807)
@@ -89,7 +92,7 @@ class CapacitySyncTests(unittest.TestCase):
         self.assertEqual(result['status'], 'success')
         records = [call.args[1][0] for call in sync_tasks.db.session.bulk_insert_mappings.call_args_list]
         self.assertEqual(result['count'], 2)
-        for field in ('actual_capacity_kg', 'correction_pcs', 'correction_wt', 'is_orders',
+        for field in ('actual_capacity_kg', 'correction_pcs', 'correction_wt', 'is_orders', 'delivered_wt', 'delivered_pcs',
                       'make_owner', 'collection_owner', 'make_owner_emp_code', 'collection_owner_emp_code'):
             self.assertIsNone(records[0][field])
         self.assertIs(records[1]['is_orders'], False)

@@ -271,6 +271,7 @@ def get_aggregated_capacity_data():
         func.sum(PartyMakeCapacityDetailsSnapshot.invoice_pending_wt).label('invoice_pending_wt'),
         func.sum(PartyMakeCapacityDetailsSnapshot.receipt_pending_pcs).label('receipt_pending_pcs'),
         func.sum(PartyMakeCapacityDetailsSnapshot.receipt_pending_wt).label('receipt_pending_wt'),
+        func.sum(PartyMakeCapacityDetailsSnapshot.delivered_wt).label('delivered_wt'),
         func.sum(PartyMakeCapacityDetailsSnapshot.total_pcs).label('total_pcs'),
         func.sum(PartyMakeCapacityDetailsSnapshot.total_wt).label('total_wt'),
         func.count(func.distinct(PartyMakeCapacityDetailsSnapshot.order_ro)).label('ro_count'),
@@ -347,6 +348,7 @@ def get_aggregated_capacity_data():
             'total_pcs': tot_pcs,
             'total_wt': round(tot_wt, 3),
             'total_wt_in_kg': tot_wt_kg,
+            'delivered_wt_kg': round(float(r.delivered_wt) / 1000.0, 4) if r.delivered_wt is not None else None,
             'diff': diff,
             'utilization_pct': util_pct,
             'primary_bottleneck': bottleneck,
@@ -383,6 +385,7 @@ def get_aggregated_capacity_data():
                 'total_pcs': 0,
                 'total_wt': 0.0,
                 'total_wt_in_kg': 0.0,
+                'delivered_wt': None,
                 'diff': 0.0,
                 'utilization_pct': 0.0,
                 'primary_bottleneck': 'NONE',
@@ -419,6 +422,8 @@ def get_aggregated_capacity_data():
         sup['receipt_pending_wt'] += make_data['receipt_pending_wt']
         sup['total_pcs'] += make_data['total_pcs']
         sup['total_wt'] += make_data['total_wt']
+        if r.delivered_wt is not None:
+            sup['delivered_wt'] = (sup['delivered_wt'] or 0) + r.delivered_wt
         sup['ro_count'] = max(sup['ro_count'], make_data['ro_count'])
         if make_data['is_msme']:
             sup['is_msme'] = True
@@ -446,6 +451,8 @@ def get_aggregated_capacity_data():
         sup['capacity_wt_kg_per_month'] = round(sup['capacity_wt_kg_per_month'], 4)
         sup['total_wt'] = round(sup['total_wt'], 3)
         sup['total_wt_in_kg'] = round(sup['total_wt'] / 1000.0, 4)
+        delivered_wt = sup.pop('delivered_wt')
+        sup['delivered_wt_kg'] = round(float(delivered_wt) / 1000.0, 4) if delivered_wt is not None else None
         sup['current_capacity'] = round(sup['current_capacity'], 4)
         sup['diff'] = round((sup['actual_capacity'] or 0.0) - sup['current_capacity'], 4)
         sup['utilization_pct'] = round(((sup['actual_capacity'] - sup['current_capacity']) / sup['actual_capacity'] * 100), 1) if (sup['actual_capacity'] or 0) > 0 else 0.0
@@ -499,7 +506,7 @@ def get_aggregated_capacity_data():
     sort_order = request.args.get('sort_order', 'asc').strip().lower()
     reverse = (sort_order == 'desc')
 
-    if sort_by in ['current_capacity', 'actual_capacity', 'capacity_wt_kg_per_month', 'total_wt', 'total_wt_in_kg', 'diff', 'utilization_pct', 'qc_rework_pct', 'receipt_pending_wt_kg']:
+    if sort_by in ['current_capacity', 'actual_capacity', 'capacity_wt_kg_per_month', 'total_wt', 'total_wt_in_kg', 'delivered_wt_kg', 'diff', 'utilization_pct', 'qc_rework_pct', 'receipt_pending_wt_kg']:
         suppliers_list.sort(key=lambda s: s.get(sort_by, 0.0) or 0.0, reverse=reverse)
     else:
         suppliers_list.sort(key=lambda s: str(s.get('supplier', '')).upper(), reverse=reverse)
@@ -634,7 +641,7 @@ def api_party_make_capacity_export():
         red_font = Font(name="Calibri", size=9, bold=True, color="DC2626")
 
         headers = [
-            "supplier", "make", "Act. Capacity (kg)", "MSME Capacity (kg)", "Month Order Wt. (kg)", "Cur. Capacity (kg)", "Total Pending (kg)",
+            "supplier", "make", "Act. Capacity (kg)", "MSME Capacity (kg)", "Month Order Wt. (kg)", "Cur. Capacity (kg)", "Delivered Weight (kg)",
             "utilization_pct", "primary_bottleneck", "qc_rework_pct",
             "process_pending_wt", "barcode_pending_wt", "hallmark_pending_wt",
             "qc_issue_pending_wt", "qc_complete_pending_wt", "invoice_pending_wt",
@@ -662,7 +669,7 @@ def api_party_make_capacity_export():
                 sup['capacity_wt_kg_per_month'],
                 sup['diff'],
                 sup['current_capacity'],
-                sup['total_wt_in_kg'],
+                sup['delivered_wt_kg'],
                 f"{sup['utilization_pct']}%",
                 sup['primary_bottleneck'],
                 f"{sup['qc_rework_pct']}%",
@@ -697,7 +704,7 @@ def api_party_make_capacity_export():
                     m['capacity_wt_kg_per_month'],
                     m['diff'],
                     m['current_capacity'],
-                    m['total_wt_in_kg'],
+                    m['delivered_wt_kg'],
                     f"{m['utilization_pct']}%",
                     m['primary_bottleneck'],
                     f"{m['qc_rework_pct']}%",

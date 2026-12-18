@@ -5302,6 +5302,8 @@ def sync_party_make_capacity_details_task(task_type_override=None, progress_rang
                 while source_rows:
                     records = []
                     for row in source_rows:
+                        delivered_pcs = row.get('delivered_pcs', row.get('delivered_pieces'))
+                        delivered_wt = row.get('delivered_wt', row.get('delivered_weight'))
                         records.append({
                             'supplier': str(row.get('supplier') or '').strip(),
                             'make': str(row.get('make') or '').strip(),
@@ -5341,6 +5343,8 @@ def sync_party_make_capacity_details_task(task_type_override=None, progress_rang
                             'invoice_pending_wt': to_decimal(row.get('invoice_pending_wt')),
                             'receipt_pending_pcs': to_int(row.get('receipt_pending_pcs')),
                             'receipt_pending_wt': to_decimal(row.get('receipt_pending_wt')),
+                            'delivered_pcs': to_int(delivered_pcs) if delivered_pcs is not None else None,
+                            'delivered_wt': to_decimal(delivered_wt) if delivered_wt is not None else None,
                             'total_pcs': to_int(row.get('total_pcs')),
                             'total_wt': to_decimal(row.get('total_wt')),
                             'snapshot_date': today,
