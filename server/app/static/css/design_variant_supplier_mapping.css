@@ -49,8 +49,7 @@
 #design-variant-supplier-mapping-main .enterprise-grid .dv-design-count { font-size: 11px; line-height: 18px; font-weight: 500; }
 #design-variant-supplier-mapping-main .dv-design-count:hover:enabled { color: #137fec; background: color-mix(in srgb, #137fec 8%, var(--dv-bg)); text-decoration: underline; text-underline-offset: 3px; }
 #design-variant-supplier-mapping-main .dv-design-count:disabled { color: var(--dv-muted); text-decoration: none; cursor: default; }
-#design-variant-supplier-mapping-main .dv-design-dialog { width: 960px; height: 100dvh; max-width: calc(100vw - 32px); max-height: 100dvh; padding: 0; margin: auto; border: 1px solid var(--dv-line); border-radius: 14px; background: var(--dv-bg); color: var(--dv-text); box-shadow: 0 24px 80px #0004; }
-#design-variant-supplier-mapping-main .dv-design-dialog[data-design-status="pending"] { width: 95vw; }
+#design-variant-supplier-mapping-main .dv-design-dialog { width: 95vw; height: 100dvh; max-width: calc(100vw - 32px); max-height: 100dvh; padding: 0; margin: auto; border: 1px solid var(--dv-line); border-radius: 14px; background: var(--dv-bg); color: var(--dv-text); box-shadow: 0 24px 80px #0004; }
 #design-variant-supplier-mapping-main .dv-design-dialog[open] { display: flex; flex-direction: column; }
 #design-variant-supplier-mapping-main .dv-design-dialog::backdrop { background: #0f172a99; backdrop-filter: blur(3px); }
 #design-variant-supplier-mapping-main .dv-gallery-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--dv-line); flex-shrink: 0; }
@@ -61,8 +60,8 @@
 #design-variant-supplier-mapping-main .dv-gallery-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px; }
 #design-variant-supplier-mapping-main .dv-gallery-status { color: var(--dv-muted); font-size: 13px; text-align: center; padding: 32px 0; }
 #design-variant-supplier-mapping-main .dv-gallery-status:empty { display: none; }
-#design-variant-supplier-mapping-main .dv-gallery-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-#design-variant-supplier-mapping-main .dv-design-dialog[data-design-status="pending"] .dv-gallery-grid {
+#design-variant-supplier-mapping-main .dv-gallery-grid {
+    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
     gap: 10px;
 }
@@ -81,7 +80,6 @@
 #design-variant-supplier-mapping-main .dv-gallery-button:hover:enabled { background: var(--dv-subtle); }
 #design-variant-supplier-mapping-main .dv-gallery-button:disabled { opacity: .4; cursor: default; }
 @media(max-width: 800px) {
-    #design-variant-supplier-mapping-main .dv-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     #design-variant-supplier-mapping-main .dv-gallery-body { padding: 12px; }
     #design-variant-supplier-mapping-main .dv-gallery-header, #design-variant-supplier-mapping-main .dv-gallery-footer { padding: 12px; }
     #design-variant-supplier-mapping-main .dv-gallery-media { height: 140px; }

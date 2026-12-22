@@ -4,7 +4,7 @@
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/order_status.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/design_variant_supplier_mapping.css', v='20261222-pending-auto-grid') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/design_variant_supplier_mapping.css', v='20261222-gallery-responsive') }}">
 {% endblock %}
 
 {% block content %}
@@ -292,5 +292,5 @@
 <script>
     window.designVariantAvailableMakes = {{ (filter_options.makes or []) | tojson | safe }};
 </script>
-<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261222-pending-width') }}"></script>
+<script src="{{ url_for('static', filename='js/design_variant_supplier_mapping.js', v='20261222-gallery-responsive') }}"></script>
 {% endblock %}
