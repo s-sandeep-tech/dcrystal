@@ -25,7 +25,7 @@ def json_numbers(value):
 def sales_tsk_monthly_analyse_page():
     start, end = report.source.defaults()
     return render_template('sales_tsk_monthly_analyse.html', unread_count=0,
-                           filter_fields=report.source.FILTERS, barcode_types=report.BARCODE_TYPES,
+                           filter_fields=report.FILTERS, barcode_types=report.BARCODE_TYPES,
                            groups=report.GROUPS, start=start, end=end)
 
 

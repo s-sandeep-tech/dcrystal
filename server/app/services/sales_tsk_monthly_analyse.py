@@ -5,6 +5,12 @@ from decimal import Decimal
 
 from app.services import sales_tsk_performance as source
 
+FILTERS = {
+    'branch_id': source.FILTERS['branch_id'],
+    'location_group': source.FILTERS['location_group'],
+    **source.FILTERS,
+}
+
 GROUPS = {
     'group': ('Group', 'group_id', 'group'),
     'purity': ('Purity', 'purity_id', 'purity'),

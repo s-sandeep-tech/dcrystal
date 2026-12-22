@@ -20,6 +20,12 @@ def record(month, amount, key='1'):
 
 
 class MatrixTests(unittest.TestCase):
+    def test_location_group_follows_location_and_filters_results(self):
+        self.assertEqual(list(report.FILTERS)[:3], ['branch_id', 'location_group', 'state_name'])
+        where, params = report.source.where_clause(filters(location_group=['North', 'South']))
+        self.assertIn('location_group::text = ANY(%s)', where)
+        self.assertEqual(params[-1], ['North', 'South'])
+
     def test_months_shares_growth_and_totals(self):
         data=report.build_matrix([record(4,100),record(5,150),record(4,300,'2'),record(5,50,'2')], filters())
         self.assertEqual(len(data['months']),3)
