@@ -84,6 +84,7 @@ def run_import(filepath=None, truncate=True):
                     'source_id': to_int(row.get('id')),
                     'date': to_date(row.get('date')),
                     'branch_id': to_int(row.get('branch_id')),
+                    'location_group': to_str(row.get('location_group', row.get('Location_group'))),
                     'location_name': to_str(row.get('location_name')),
                     'state_name': to_str(row.get('state_name')),
                     'item_definition_id': to_int(row.get('item_definition_id')),

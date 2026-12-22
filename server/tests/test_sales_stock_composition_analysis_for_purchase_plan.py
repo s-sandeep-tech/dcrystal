@@ -40,13 +40,18 @@ class PurchasePlanServiceTests(unittest.TestCase):
             for i, (kind, status) in enumerate([
                     ('Retail', 'Active'), ('Retail', 'Closed'), ('Wholesale', 'Active'), (None, None)], 1):
                 db.session.add(Snapshot(id=i, branch_id=i, branch_type=kind, branch_status=status,
+                    location_group='North' if i == 1 else 'South' if i < 4 else None,
                     date=date(2026, 9, 30), section='CHAIN', classification='GENERIC',
                     gross_weight=100*i, provision_weight=20*i, inshop_weight=10*i))
             db.session.commit()
             options = get_purchase_plan_options()
             self.assertEqual(options['branch_types'], ['(Unspecified)', 'Retail', 'Wholesale'])
             self.assertEqual(options['branch_statuses'], ['(Unspecified)', 'Active', 'Closed'])
-            selection = {'branch_type': ['Retail'], 'branch_status': ['Active']}
+            self.assertEqual(options['location_groups'], ['(Unspecified)', 'North', 'South'])
+            combined = fetch_purchase_plan_composition_data(date(2026, 9, 30),
+                {'location_group': ['South'], 'branch_status': ['Active']})
+            self.assertEqual(combined['total']['sales_weight'], 300)
+            selection = {'location_group': ['North']}
             data = fetch_purchase_plan_composition_data(date(2026, 9, 30), selection)
             self.assertEqual(data['total']['sales_weight'], 100)
             self.assertEqual(data['total']['provision_weight'], 20)
@@ -379,7 +384,7 @@ class PurchasePlanSecurityAndRouteTests(unittest.TestCase):
             self.assertEqual(self.client.get(endpoint + '?division=Gold', headers=self.headers()).text, '100.0')
             self.assertEqual(self.client.get(endpoint + '?division=Gold', headers=self.headers()).text, '100.0')
             self.assertEqual(redis.setex.call_count, 3)
-            self.assertTrue(redis.setex.call_args.args[0].startswith('purchase-plan:main:v7:'))
+            self.assertTrue(redis.setex.call_args.args[0].startswith('purchase-plan:main:v8:'))
             self.assertEqual(redis.setex.call_args.args[1], 10800)
             self.assertEqual(self.client.get(endpoint + '?division=Silver', headers=self.headers()).text, '0.0')
 

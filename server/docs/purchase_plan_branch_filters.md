@@ -19,3 +19,12 @@ names. The source reader already uses `SELECT *`, so no additional source query
 is needed. Missing/null/blank values appear as `(Unspecified)` in the filters.
 Existing snapshot rows remain unspecified until resynced. If the external view
 does not expose these fields, its owner must add them to populate the filters.
+
+## Location Group
+
+Apply `server/scripts/add_composition_location_group.sql` to the application
+database before deploying the updated server and sync consumer. Check that
+`ext_view.item_wise_tsk_summary_view` exposes `location_group`, then run the
+Sales & Stock Composition Analysis sync to populate existing rows. Missing or
+blank groups appear as `(Unspecified)`. The multi-select follows Location and
+defaults to all groups.

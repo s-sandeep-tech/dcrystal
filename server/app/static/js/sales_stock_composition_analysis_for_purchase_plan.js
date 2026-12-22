@@ -49,6 +49,7 @@ let purchasePlanFilterValues = {
     date: '',
     division: 'Gold',
     branch_type: '',
+    location_group: '',
     branch_status: '',
     location: '',
     section: '',
@@ -59,6 +60,7 @@ let purchasePlanFilterValues = {
 };
 
 let purchasePlanBranchTypeSelect = null;
+let purchasePlanLocationGroupSelect = null;
 let purchasePlanBranchStatusSelect = null;
 const purchasePlanDefaultBranchTypes = ['FRANCHISE_SHOP', 'SHOP'];
 const purchasePlanDefaultBranchStatuses = ['Active', 'In Active'];
@@ -132,6 +134,7 @@ function collectPurchasePlanFilterValues() {
     purchasePlanFilterValues.make = purchasePlanMakeSelect ? purchasePlanMakeSelect.getValues().join(',') : '';
     purchasePlanFilterValues.purity = purchasePlanPuritySelect ? purchasePlanPuritySelect.getValues().join(',') : '';
     purchasePlanFilterValues.branch_type = purchasePlanBranchTypeSelect ? purchasePlanBranchTypeSelect.getValues() : [];
+    purchasePlanFilterValues.location_group = purchasePlanLocationGroupSelect ? purchasePlanLocationGroupSelect.getValues() : [];
     purchasePlanFilterValues.branch_status = purchasePlanBranchStatusSelect ? purchasePlanBranchStatusSelect.getValues() : [];
     purchasePlanFilterValues.search = purchasePlanSearch;
 }
@@ -145,6 +148,7 @@ function buildPurchasePlanRequestParams() {
 
     for (const [key, ctrl] of [
         ['branch_type', purchasePlanBranchTypeSelect],
+        ['location_group', purchasePlanLocationGroupSelect],
         ['branch_status', purchasePlanBranchStatusSelect],
         ['branch_id', purchasePlanLocationSelect],
         ['section', purchasePlanSectionSelect],
@@ -231,6 +235,15 @@ function applyPurchasePlanFilterOptions(data) {
             label: 'Location',
             defaultText: 'All Locations',
             options: data.locations || []
+        });
+    }
+
+    if (!purchasePlanLocationGroupSelect) {
+        purchasePlanLocationGroupSelect = new CustomMultiSelect({
+            containerId: 'purchase-plan-filter-location-group-container',
+            label: 'Location Group',
+            defaultText: 'All Location Groups',
+            options: data.location_groups || []
         });
     }
 
@@ -521,6 +534,7 @@ function resetPurchasePlanFilters() {
     }
 
     if (purchasePlanBranchTypeSelect) purchasePlanBranchTypeSelect.reset();
+    if (purchasePlanLocationGroupSelect) purchasePlanLocationGroupSelect.reset();
     if (purchasePlanBranchStatusSelect) purchasePlanBranchStatusSelect.reset();
     setPurchasePlanDefaultSelection(purchasePlanBranchTypeSelect, purchasePlanDefaultBranchTypes);
     setPurchasePlanDefaultSelection(purchasePlanBranchStatusSelect, purchasePlanDefaultBranchStatuses);

@@ -202,6 +202,6 @@ class PurchasePlanPerformanceTests(unittest.TestCase):
             measured()
             measured()
         self.assertIn('cache_misses=1', logs.output[0])
-        self.assertIn('sql_queries=10', logs.output[0])
+        self.assertIn('sql_queries=11', logs.output[0])
         self.assertIn('cache_hits=1', logs.output[1])
         self.assertIn('sql_queries=0', logs.output[1])

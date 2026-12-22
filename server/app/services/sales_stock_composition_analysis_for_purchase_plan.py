@@ -28,10 +28,15 @@ def purchase_plan_hierarchy(root='section'):
         root = HIERARCHY[0]
     return HIERARCHY[HIERARCHY.index(root):]
 
+BRANCH_FILTERS = {
+    'location_group': 'location_groups',
+    'branch_type': 'branch_types',
+    'branch_status': 'branch_statuses',
+}
+
 FILTERS: List[str] = [
     'branch_id',
-    'branch_type',
-    'branch_status',
+    *BRANCH_FILTERS,
     'division',
     'section',
     'classification',
@@ -173,10 +178,10 @@ def get_purchase_plan_options(authorized_branch_ids: Optional[List[int]] = None)
     return {
         'dates': dates,
         'locations': locations,
-        **{('branch_types' if name == 'branch_type' else 'branch_statuses'): [
+        **{option_key: [
             r[0] for r in base_q.with_entities(dimension_expr(name))
             .distinct().order_by(dimension_expr(name))
-        ] for name in ('branch_type', 'branch_status')},
+        ] for name, option_key in BRANCH_FILTERS.items()},
         'divisions': divisions,
         'sections': sections,
         'classifications': classifications,
@@ -328,7 +333,7 @@ def fetch_purchase_plan_composition_data(
         location_dates_q = _apply_branch_scope(
             location_dates_q, Snapshot.branch_id, selections.get('branch_id'), authorized_branch_ids)
 
-        for name in ('branch_type', 'branch_status'):
+        for name in BRANCH_FILTERS:
             if selections.get(name):
                 location_dates_q = location_dates_q.filter(dimension_expr(name).in_(selections[name]))
 
@@ -369,7 +374,7 @@ def fetch_purchase_plan_composition_data(
     if cache_shared:
         from app.services.purchase_plan_cache import cached_purchase_plan_value, normalized_selections
         factor_filters = {k: v for k, v in selections.items()
-                          if k in ('branch_id', 'branch_type', 'branch_status')}
+                          if k in ('branch_id', *BRANCH_FILTERS)}
         factor_data = cached_purchase_plan_value(
             'factors', [selected_date.isoformat() if selected_date else None,
                         normalized_selections(factor_filters), authorized_branch_ids], build_location_factors)
