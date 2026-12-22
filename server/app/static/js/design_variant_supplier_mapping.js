@@ -537,6 +537,7 @@ function openDesignGallery(button) {
     const level = button.dataset.scopeLevel || 'all';
     params.set('scope_level', level);
     const designStatus = button.dataset.designStatus || 'all';
+    modal.dataset.designStatus = designStatus;
     params.set('design_status', designStatus);
     const titles = { all: 'Design images', accepted: 'Accepted design images', pending: 'Pending acceptance design images', rejected: 'Rejected design images' };
     document.getElementById('dv-design-gallery-title').textContent = titles[designStatus] || titles.all;
