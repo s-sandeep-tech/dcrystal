@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', function () {
     socket.on('connect_error', (err) => {
         if (err.message.includes('Authentication error')) {
             console.error('Socket authentication failed:', err.message);
+            window.clearSidebarCache?.();
             localStorage.removeItem('access_token');
             window.location.href = '/login';
         }

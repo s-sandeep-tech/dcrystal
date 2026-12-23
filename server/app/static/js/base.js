@@ -7,6 +7,7 @@ async function handleLogout() {
     try {
         await fetch('/api/auth/logout', { method: 'POST' });
     } catch (e) { console.error('Logout sync failed', e); }
+    window.clearSidebarCache?.();
     localStorage.removeItem('access_token');
     localStorage.removeItem('user');
     localStorage.removeItem('rbac_menus');
