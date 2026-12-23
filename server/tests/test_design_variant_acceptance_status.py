@@ -69,7 +69,7 @@ class AcceptanceStatusTests(unittest.TestCase):
         self.assertEqual(self.percentages(html), [0, 0, 100])
         self.assertIn('Rejected: 100.0%', html)
 
-    def test_empty_table_spans_all_eight_columns(self):
+    def test_empty_table_spans_all_seven_columns(self):
         html = self.env.get_template('partials/_design_variant_supplier_mapping_table.html').render(
             rows=[], stats=None, is_child_rows=False, current_level='party', pagination=None)
-        self.assertIn('colspan="8"', html)
+        self.assertIn('colspan="7"', html)
