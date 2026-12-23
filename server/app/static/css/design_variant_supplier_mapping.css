@@ -122,7 +122,9 @@
 #design-variant-supplier-mapping-main .enterprise-grid .dv-hierarchy-name { font-weight: 600; }
 #design-variant-supplier-mapping-main .enterprise-grid [data-level=collection] .dv-hierarchy-name { font-weight: 500; }
 #design-variant-supplier-mapping-main .enterprise-grid [data-level=section] .dv-hierarchy-name { font-weight: 400; }
-#design-variant-supplier-mapping-main .enterprise-grid tbody td:first-child { padding: 4px 6px; }
+#design-variant-supplier-mapping-main .enterprise-grid th.col-expander { width: 26px; padding-inline: 0; }
+#design-variant-supplier-mapping-main .enterprise-grid tbody tr[data-level] td:first-child { padding: 4px 1px; }
+#design-variant-supplier-mapping-main .enterprise-grid :is(th.col-expander + th, td.dv-hierarchy-name) { padding-left: 0; }
 #design-variant-supplier-mapping-main .dv-expand-button { width: 24px; height: 24px; border-radius: 5px; }
 #design-variant-supplier-mapping-main .dv-expand-button:hover { background: color-mix(in srgb, #137fec 8%, var(--dv-bg)); }
 #design-variant-supplier-mapping-main .enterprise-grid tfoot td { font-weight: 600; padding-block: 10px; }
