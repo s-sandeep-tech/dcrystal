@@ -29,7 +29,7 @@ function setup() {
     group.options = [{value: 'section', text: 'Section'}, {value: 'make', text: 'Make'}];
     const requests = [];
     vm.runInNewContext(script, {
-        URLSearchParams, AbortController, Intl, console,
+        window: {}, URLSearchParams, AbortController, Intl, console,
         FormData: class { *[Symbol.iterator]() {
             yield ['start', form.elements.start.value];
             yield ['end', form.elements.end.value];

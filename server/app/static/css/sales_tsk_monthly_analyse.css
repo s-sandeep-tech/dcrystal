@@ -43,6 +43,7 @@
 #sales-sidebar .sales-filter-actions { grid-template-columns: 1fr; }
 .monthly-barcode-filter { min-width: 0; }
 .monthly-barcode-filter label { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; }
+#sales-sidebar .sales-multiselect-options input[type="checkbox"],
 #sales-sidebar .monthly-barcode-filter input[type="checkbox"] {
     appearance: auto;
     flex: 0 0 auto;
@@ -53,6 +54,7 @@
     background: revert;
     accent-color: #137fec;
 }
+.dark .monthly-analysis .sales-multiselect-options,
 .dark .monthly-barcode-filter { color-scheme: dark; }
 .monthly-info-button { display: inline-flex; align-items: center; justify-content: center; padding: 4px; color: var(--sales-muted); border-radius: 5px; cursor: pointer; }
 .monthly-info-button:hover { color: #137fec; background: #137fec12; }

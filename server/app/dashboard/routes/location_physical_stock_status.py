@@ -20,6 +20,9 @@ from app.utils.sync_tasks import get_external_db_connection
 
 logger = logging.getLogger(__name__)
 
+# Fixed lifetime. A new snapshot timestamp bypasses existing entries immediately.
+STOCK_CACHE_TTL_SECONDS = 12 * 60 * 60
+
 FRANCHISE_INDIA_HEAD_ROLE = 'FRANCHISE_INDIA_HEAD'
 FRANCHISE_INDIA_BRANCH_TYPE = 'FRANCHISE_SHOP'
 
@@ -101,7 +104,8 @@ def location_physical_stock_status_options():
             if is_business_head and user_id:
                 cache_suffix = f"bh_{user_id}"
             elif is_showroom_manager and user_id:
-                cache_suffix = f"sm_{user_id}"
+                scope = ",".join(sorted(map(str, authorized_branch_ids)))
+                cache_suffix = f"sm_{user_id}:{scope}"
             
         cache_key = f"loc_phys_stock_status_options_v2:{date_str}:{cache_suffix}"
         
@@ -109,7 +113,6 @@ def location_physical_stock_status_options():
         if cached_data:
             parsed = json.loads(cached_data)
             if 'divisions' in parsed:
-                redis_client.expire(cache_key, 18000)  # Sliding expiry
                 return jsonify(parsed)
 
         base_q = db.session.query(ProvisionStockRawSnapshot)
@@ -151,8 +154,7 @@ def location_physical_stock_status_options():
             'states': states
         }
         
-        # Cache for 5 hours as requested
-        redis_client.setex(cache_key, 18000, json.dumps(data))
+        redis_client.setex(cache_key, STOCK_CACHE_TTL_SECONDS, json.dumps(data))
 
         return jsonify(data)
     except Exception as e:
@@ -319,7 +321,6 @@ def get_location_physical_stock_status_partial():
         
         cached_html = redis_client.get(cache_key)
         if cached_html:
-            redis_client.expire(cache_key, 18000)  # Sliding expiry
             return cached_html
 
         # Dynamic Pivot Query
@@ -855,8 +856,7 @@ ORDER BY
                                       sort_by=sort_by, 
                                       sort_order=sort_order)
         
-        # Cache for 5 hours as requested
-        redis_client.setex(cache_key, 18000, rendered_html)
+        redis_client.setex(cache_key, STOCK_CACHE_TTL_SECONDS, rendered_html)
         
         return rendered_html
 

@@ -40,7 +40,30 @@ class SectionProvisionTests(unittest.TestCase):
             sql, params = database.session.execute.call_args.args
             self.assertEqual(params['bh_emp_code'], '123')
             self.assertIn('loc_phys_stock_status_partial_v5_transit_movement', redis.setex.call_args.args[0])
+            self.assertEqual(redis.setex.call_args.args[1], 43200)
+            redis.get.return_value = 'cached'
+            self.assertEqual(client.get('/partial?' + query).get_data(as_text=True), 'cached')
+            redis.expire.assert_not_called()
+            database.session.execute.assert_called_once()
             return response.get_data(as_text=True), str(sql), params
+
+    def test_options_cache_lifetime_and_snapshot_change(self):
+        self.app.add_url_rule('/options', view_func=report.location_physical_stock_status_options.__wrapped__)
+        with patch.object(report, 'db') as database, patch.object(report, 'redis_client') as redis:
+            snapshot = database.session.query.return_value.scalar.return_value
+            snapshot.isoformat.return_value = '2026-01-01'
+            redis.get.return_value = None
+            client = self.app.test_client()
+            self.assertEqual(client.get('/options').status_code, 200)
+            key, ttl, payload = redis.setex.call_args.args
+            self.assertEqual(ttl, 43200)
+            redis.get.return_value = payload
+            self.assertEqual(client.get('/options').get_json(), json.loads(payload))
+            redis.expire.assert_not_called()
+            redis.setex.assert_called_once()
+            snapshot.isoformat.return_value = '2026-01-02'
+            client.get('/options')
+            self.assertNotEqual(redis.get.call_args.args[0], key)
 
     def test_location_in_shop_icon_uses_resolved_branch_id(self):
         row = stock_row('Allowed', 1, 10, title='Location Summary')
