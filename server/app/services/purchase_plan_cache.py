@@ -130,7 +130,7 @@ def cached_purchase_plan_value(namespace, params, build):
 def cached_purchase_plan_data(date, selections, path, sort_by, sort_order, hierarchy_root, build,
                               authorized_branch_ids=None):
     params = [date.isoformat() if date else None, normalized_selections(selections),
-              path, sort_by, sort_order, hierarchy_root, 'group-stock-turns-v2']
+              path, sort_by, sort_order, hierarchy_root, 'group-stock-turns-v3']
     if authorized_branch_ids is not None:
         params.append(authorized_branch_ids)
     return cached_purchase_plan_value('main', params, build)

@@ -63,6 +63,11 @@ class PurchasePlanServiceTests(unittest.TestCase):
             grouped = fetch_purchase_plan_composition_data(None, {'location_group': ['BARODA']})
             self.assertAlmostEqual(grouped['total']['weight_turn'], expected)
             self.assertEqual(grouped['total']['provision_weight'], 20926)
+            self.assertEqual(grouped['stats']['provision_weight'], 66150)
+            self.assertEqual(report(path=['CHAIN'])['stats']['provision_weight'], 66150)
+            inactive_only = fetch_purchase_plan_composition_data(None,
+                {'location_group': ['BARODA']}, authorized_branch_ids=[126])
+            self.assertEqual(inactive_only['stats']['provision_weight'], 0)
             db.session.add(Snapshot(id=5, branch_id=126, location_group='BARODA',
                 branch_status='In Active', division='Gold', section='RING',
                 date=date(2026, 9, 26), gross_weight=1000, provision_weight=0))
