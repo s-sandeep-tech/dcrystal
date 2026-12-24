@@ -68,6 +68,8 @@ class PurchasePlanServiceTests(unittest.TestCase):
             inactive_only = fetch_purchase_plan_composition_data(None,
                 {'location_group': ['BARODA']}, authorized_branch_ids=[126])
             self.assertEqual(inactive_only['stats']['provision_weight'], 0)
+            self.assertEqual(inactive_only['stats']['inshop_weight'], 0)
+            self.assertEqual(grouped['stats']['inshop_weight'], 2000)
             db.session.add(Snapshot(id=5, branch_id=126, location_group='BARODA',
                 branch_status='In Active', division='Gold', section='RING',
                 date=date(2026, 9, 26), gross_weight=1000, provision_weight=0))
@@ -97,13 +99,16 @@ class PurchasePlanServiceTests(unittest.TestCase):
                     {'location_group': ['BARODA'], 'division': ['Gold']}, path=['CHAIN'])
 
             result = report()
-            self.assertEqual(result['stats']['inshop_weight'], 7074)
+            self.assertEqual(result['stats']['inshop_weight'], 50458)
+            self.assertEqual(result['total']['inshop_weight'], 7074)
             for row in (result['stats'], result['total'], result['rows'][0]):
                 self.assertAlmostEqual(row['shop_weight_turn'], 74613 * 365 / 265 / 50458)
                 self.assertEqual(round(row['shop_weight_turn'], 2), 2.04)
             db.session.get(Snapshot, 3).inshop_weight = None
             db.session.commit()
-            self.assertIsNone(report()['stats']['shop_weight_turn'])
+            missing = report()['stats']
+            self.assertIsNone(missing['inshop_weight'])
+            self.assertIsNone(missing['shop_weight_turn'])
 
     def test_branch_filters_scope_sales_stock_factors_and_contributors(self):
         app = Flask(__name__)

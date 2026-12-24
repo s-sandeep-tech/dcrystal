@@ -229,7 +229,7 @@ def _group_stock_turns(cutoff, selections, authorized_ids, hierarchy, path, leve
     wanted = {group_key(b) for b in selected}
     members = {b for b in groups.keys() | selected if group_key(b) in wanted}
     if not members:
-        return (None, None), {}, 0.0
+        return (None, None), {}, 0.0, 0.0
 
     periods = {}
     for bid in members:
@@ -288,8 +288,8 @@ def _group_stock_turns(cutoff, selections, authorized_ids, hierarchy, path, leve
         k: (compute_turn_ratio(annual, stock), compute_turn_ratio(annual, shop))
         for k, (annual, stock, shop) in totals.items()
     }
-    active_provision = totals[None][1] if None in totals else 0.0
-    return turns.pop(None, (None, None)), turns, active_provision
+    _, active_provision, active_shop = totals.get(None, (0.0, 0.0, 0.0))
+    return turns.pop(None, (None, None)), turns, active_provision, active_shop
 
 
 def fetch_purchase_plan_composition_data(
@@ -585,7 +585,7 @@ def fetch_purchase_plan_composition_data(
     cur_level = hierarchy[depth] if depth < len(hierarchy) else hierarchy[-1]
     can_expand = depth < (len(hierarchy) - 1)
 
-    (grand_turn_weight, grand_shop_turn), group_turns, active_provision = _group_stock_turns(
+    (grand_turn_weight, grand_shop_turn), group_turns, active_provision, active_shop = _group_stock_turns(
         selected_date, selections, authorized_branch_ids, hierarchy, path, cur_level)
     sales_group_map = aggregate_sales_weights(sales_q, dimension_expr(cur_level))
 
@@ -673,7 +673,7 @@ def fetch_purchase_plan_composition_data(
         'stats': {
             'sales_weight': grand_sales_weight,
             'provision_weight': active_provision,
-            'inshop_weight': grand_shop_weight,
+            'inshop_weight': active_shop,
             'turn_weight': grand_turn_weight,
             'shop_weight_turn': grand_shop_turn,
             'includes_projection': grand_includes_projection,
