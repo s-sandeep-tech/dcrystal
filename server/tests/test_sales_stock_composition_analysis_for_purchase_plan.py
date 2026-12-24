@@ -30,6 +30,47 @@ from app.services.sales_stock_composition_analysis_for_purchase_plan import (
 
 
 class PurchasePlanServiceTests(unittest.TestCase):
+    def test_group_sales_and_full_active_provision_only_for_provision_turn(self):
+        app = Flask(__name__)
+        app.config.update(TESTING=True, SQLALCHEMY_DATABASE_URI='sqlite:///:memory:')
+        db.init_app(app)
+        with app.app_context():
+            db.metadata.create_all(db.engine, tables=[Snapshot.__table__])
+            for i, (bid, group, status, first, last, sales, stock) in enumerate([
+                (126, 'BARODA', 'In Active', '04-01', '09-26', 38222.407, 9000),
+                (879, 'BARODA', 'Active', '09-27', '12-22', 36580.526, 11926),
+                (879, None, None, None, None, 0, 54224),
+                (999, 'OTHER', 'Active', '04-01', '12-22', 500, 20),
+            ], 1):
+                db.session.add(Snapshot(id=i, branch_id=bid, location_group=group,
+                    branch_status=status, division='Gold', section='CHAIN', classification='A',
+                    min_trans_date=date.fromisoformat('2026-' + first) if first else None,
+                    date=date.fromisoformat('2026-' + last) if last else None,
+                    gross_weight=sales, provision_weight=stock, inshop_weight=1000))
+            db.session.commit()
+            expected = 74802.933 * 365 / 266 / 66150
+            def report(**kwargs):
+                return fetch_purchase_plan_composition_data(date(2026, 12, 22),
+                    {'branch_id': ['879'], 'division': ['Gold']}, **kwargs)
+            data = report()
+            self.assertAlmostEqual(data['stats']['turn_weight'], expected)
+            self.assertAlmostEqual(data['total']['sales_weight'], 36580.526)
+            self.assertEqual(data['total']['provision_weight'], 66150)
+            self.assertAlmostEqual(data['total']['shop_weight_turn'], 36580.526 * 365 / 87 / 2000)
+            self.assertAlmostEqual(report(path=['CHAIN'])['rows'][0]['weight_turn'], expected)
+            restricted = report(authorized_branch_ids=[879])
+            self.assertAlmostEqual(restricted['total']['weight_turn'], 36580.526 * 365 / 87 / 66150)
+            grouped = fetch_purchase_plan_composition_data(None, {'location_group': ['BARODA']})
+            self.assertAlmostEqual(grouped['total']['weight_turn'], expected)
+            self.assertEqual(grouped['total']['provision_weight'], 20926)
+            db.session.add(Snapshot(id=5, branch_id=126, location_group='BARODA',
+                branch_status='In Active', division='Gold', section='RING',
+                date=date(2026, 9, 26), gross_weight=1000, provision_weight=0))
+            db.session.commit()
+            drill = report(path=['CHAIN'])
+            self.assertAlmostEqual(drill['rows'][0]['weight_turn'], expected)
+            self.assertAlmostEqual(drill['total']['weight_turn'], 75802.933 * 365 / 266 / 66150)
+
     def test_branch_filters_scope_sales_stock_factors_and_contributors(self):
         app = Flask(__name__)
         app.config.update(TESTING=True, SQLALCHEMY_DATABASE_URI='sqlite:///:memory:',

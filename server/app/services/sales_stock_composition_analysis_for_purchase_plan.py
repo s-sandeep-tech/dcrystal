@@ -190,6 +190,97 @@ def get_purchase_plan_options(authorized_branch_ids: Optional[List[int]] = None)
     }
 
 
+def _provision_turns(cutoff, selections, authorized_ids, hierarchy, path, level):
+    """Resolve membership before filtering products. Stock rows may lack branch metadata."""
+    branch = Snapshot.branch_id
+    base = _apply_branch_scope(db.session.query(Snapshot), branch, None, authorized_ids)
+    if cutoff:
+        base = base.filter(or_(Snapshot.date <= cutoff, Snapshot.date.is_(None)))
+
+    metadata = [dimension_expr(k) for k in BRANCH_FILTERS]
+    records = base.with_entities(
+        branch, *metadata, func.min(Snapshot.min_trans_date), func.max(Snapshot.date)
+    ).group_by(branch, *metadata)
+    selected_ids = {int(v) for v in selections.get('branch_id', []) if str(v).isdigit()}
+    selected = set()
+    groups, statuses, starts, ends = {}, {}, {}, {}
+    for bid, group, kind, status, first, last in records:
+        if bid is None:
+            continue
+        if group != '(Unspecified)':
+            groups.setdefault(bid, set()).add(group.upper())
+        if status != '(Unspecified)':
+            statuses.setdefault(bid, set()).add(status.upper())
+        if first:
+            starts[bid] = min(starts.get(bid, first), first)
+        if last:
+            ends[bid] = max(ends.get(bid, last), last)
+        if selected_ids and bid not in selected_ids:
+            continue
+        if all(not selections.get(k) or value in selections[k]
+               for k, value in zip(BRANCH_FILTERS, (group, kind, status))):
+            selected.add(bid)
+
+    # Never merge unrelated branches with missing or ambiguous group names.
+    def group_key(bid):
+        names = groups.get(bid, set())
+        return next(iter(names)) if len(names) == 1 else bid
+
+    wanted = {group_key(b) for b in selected}
+    members = {b for b in groups.keys() | selected if group_key(b) in wanted}
+    if not members:
+        return None, {}
+
+    periods = {}
+    for bid in members:
+        key = group_key(bid)
+        first, last = periods.get(key, (None, None))
+        if bid in starts:
+            first = min(first or starts[bid], starts[bid])
+        if bid in ends:
+            last = max(last or ends[bid], ends[bid])
+        periods[key] = first, last
+
+    factors = {}
+    for key, (first, last) in periods.items():
+        if last:
+            fy_start = date(last.year - (last.month < 4), 4, 1)
+            start = first if first and fy_start < first <= last else fy_start
+            factors[key] = 365 / ((last - start).days + 1)
+
+    query = base.filter(branch.in_(members))
+    for name in FILTERS:
+        if name == 'branch_id' or name in BRANCH_FILTERS or not selections.get(name):
+            continue
+        expr, values = dimension_expr(name), selections[name]
+        if name == 'division':
+            expr, values = func.upper(expr), [v.upper() for v in values]
+        query = query.filter(expr.in_(values))
+
+    # Keep off-path rows in the grand total without creating visible hierarchy rows.
+    label = dimension_expr(level)
+    for name, value in zip(hierarchy, path):
+        label = case((dimension_expr(name) == value, label))
+    sales = Snapshot.gross_weight
+    if cutoff:
+        sales = case((Snapshot.date <= cutoff, sales), else_=0)
+    amounts = query.with_entities(
+        branch, label, func.sum(sales), func.sum(Snapshot.provision_weight)
+    ).group_by(branch, label)
+    totals = {}
+    for bid, item, weight, provision in amounts:
+        key = group_key(bid)
+        active = 'ACTIVE' in statuses.get(bid, ())
+        for bucket in ([None, item] if item is not None else [None]):
+            annual, stock = totals.get(bucket, (0, 0))
+            if weight:
+                annual = (annual + float(weight) * factors[key]
+                          if annual is not None and key in factors else None)
+            totals[bucket] = annual, stock + (float(provision or 0) if active else 0)
+    turns = {k: compute_turn_ratio(*v) for k, v in totals.items()}
+    return turns.pop(None, None), turns
+
+
 def fetch_purchase_plan_composition_data(
     source_date: Optional[date],
     selections: Dict[str, List[str]],
@@ -475,8 +566,6 @@ def fetch_purchase_plan_composition_data(
     grand_provision_qty = totals['quantity']
     grand_shop_weight = totals['shop']
 
-    grand_turn_weight = compute_turn_ratio(grand_annual_sales_wt, grand_stock_weight)
-
     # Drilldown filtering
     for name, value in zip(hierarchy, path):
         sales_q = sales_q.filter(dimension_expr(name) == value)
@@ -486,6 +575,8 @@ def fetch_purchase_plan_composition_data(
     cur_level = hierarchy[depth] if depth < len(hierarchy) else hierarchy[-1]
     can_expand = depth < (len(hierarchy) - 1)
 
+    grand_turn_weight, provision_turns = _provision_turns(
+        selected_date, selections, authorized_branch_ids, hierarchy, path, cur_level)
     sales_group_map = aggregate_sales_weights(sales_q, dimension_expr(cur_level))
 
     stock_group_rows = stock_q.with_entities(
@@ -535,7 +626,7 @@ def fetch_purchase_plan_composition_data(
 
         s_comp = compute_ratio(sw, grand_sales_weight)
         st_comp = compute_ratio(pw, grand_stock_weight)
-        w_turn = compute_turn_ratio(ann_wt, pw)
+        w_turn = provision_turns.get(lbl)
 
         rows.append({
             'label': lbl,
