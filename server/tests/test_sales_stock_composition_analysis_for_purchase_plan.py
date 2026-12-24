@@ -30,7 +30,7 @@ from app.services.sales_stock_composition_analysis_for_purchase_plan import (
 
 
 class PurchasePlanServiceTests(unittest.TestCase):
-    def test_group_sales_and_full_active_provision_only_for_provision_turn(self):
+    def test_group_sales_and_full_active_weights_for_both_turns(self):
         app = Flask(__name__)
         app.config.update(TESTING=True, SQLALCHEMY_DATABASE_URI='sqlite:///:memory:')
         db.init_app(app)
@@ -56,7 +56,7 @@ class PurchasePlanServiceTests(unittest.TestCase):
             self.assertAlmostEqual(data['stats']['turn_weight'], expected)
             self.assertAlmostEqual(data['total']['sales_weight'], 36580.526)
             self.assertEqual(data['total']['provision_weight'], 66150)
-            self.assertAlmostEqual(data['total']['shop_weight_turn'], 36580.526 * 365 / 87 / 2000)
+            self.assertAlmostEqual(data['total']['shop_weight_turn'], 74802.933 * 365 / 266 / 2000)
             self.assertAlmostEqual(report(path=['CHAIN'])['rows'][0]['weight_turn'], expected)
             restricted = report(authorized_branch_ids=[879])
             self.assertAlmostEqual(restricted['total']['weight_turn'], 36580.526 * 365 / 87 / 66150)
@@ -70,6 +70,35 @@ class PurchasePlanServiceTests(unittest.TestCase):
             drill = report(path=['CHAIN'])
             self.assertAlmostEqual(drill['rows'][0]['weight_turn'], expected)
             self.assertAlmostEqual(drill['total']['weight_turn'], 75802.933 * 365 / 266 / 66150)
+
+    def test_baroda_shop_turn_uses_active_branch_even_for_untagged_stock(self):
+        app = Flask(__name__)
+        app.config.update(TESTING=True, SQLALCHEMY_DATABASE_URI='sqlite:///:memory:')
+        db.init_app(app)
+        with app.app_context():
+            db.metadata.create_all(db.engine, tables=[Snapshot.__table__])
+            for i, (bid, group, status, first, last, sales, shop) in enumerate([
+                (126, 'BARODA', 'In Active', date(2026, 4, 1), date(2026, 9, 26), 38222, 0),
+                (879, 'BARODA', 'Active', date(2026, 9, 27), date(2026, 12, 21), 36391, 7074),
+                (879, None, None, None, None, 0, 43384),
+            ], 1):
+                db.session.add(Snapshot(id=i, branch_id=bid, location_group=group,
+                    branch_status=status, division='Gold', section='CHAIN', classification='A',
+                    min_trans_date=first, date=last, gross_weight=sales, inshop_weight=shop))
+            db.session.commit()
+
+            def report():
+                return fetch_purchase_plan_composition_data(date(2026, 12, 21),
+                    {'location_group': ['BARODA'], 'division': ['Gold']}, path=['CHAIN'])
+
+            result = report()
+            self.assertEqual(result['stats']['inshop_weight'], 7074)
+            for row in (result['stats'], result['total'], result['rows'][0]):
+                self.assertAlmostEqual(row['shop_weight_turn'], 74613 * 365 / 265 / 50458)
+                self.assertEqual(round(row['shop_weight_turn'], 2), 2.04)
+            db.session.get(Snapshot, 3).inshop_weight = None
+            db.session.commit()
+            self.assertIsNone(report()['stats']['shop_weight_turn'])
 
     def test_branch_filters_scope_sales_stock_factors_and_contributors(self):
         app = Flask(__name__)
