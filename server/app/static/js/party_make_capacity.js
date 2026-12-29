@@ -271,7 +271,7 @@ function renderTableRows(suppliers) {
                 ${sup.actual_capacity == null ? '-' : formatNumber(sup.actual_capacity, 3)}
             </td>
             <td class="px-2 py-2 text-right border-r border-gray-200 dark:border-gray-800 text-blue-700 dark:text-blue-300 font-extrabold">
-                ${formatNumber(sup.capacity_wt_kg_per_month, 3)}
+                ${formatMsmeCapacity(sup.capacity_wt_kg_per_month)}
             </td>
 
             <!-- Current month order weight -->
@@ -377,7 +377,7 @@ function renderTableRows(suppliers) {
                     ${m.actual_capacity == null ? '-' : formatNumber(m.actual_capacity, 3)}
                 </td>
                 <td class="px-2 py-1.5 text-right border-r border-gray-200 dark:border-gray-800 font-medium">
-                    ${formatNumber(m.capacity_wt_kg_per_month, 3)}
+                    ${formatMsmeCapacity(m.capacity_wt_kg_per_month)}
                 </td>
 
                 <!-- Current month order weight -->
@@ -775,6 +775,10 @@ function exportToExcel() {
 }
 
 /* ─── Helper Functions ─── */
+function formatMsmeCapacity(value) {
+    return Number(value) === 0 ? '' : formatNumber(value, 3);
+}
+
 function formatNumber(val, decimals = 3) {
     if (val === null || val === undefined || isNaN(val)) return '0.000';
     return Number(val).toLocaleString('en-US', {
