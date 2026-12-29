@@ -62,12 +62,13 @@ class PurchasePlanServiceTests(unittest.TestCase):
             self.assertAlmostEqual(restricted['total']['weight_turn'], 36580.526 * 365 / 87 / 66150)
             grouped = fetch_purchase_plan_composition_data(None, {'location_group': ['BARODA']})
             self.assertAlmostEqual(grouped['total']['weight_turn'], expected)
-            self.assertEqual(grouped['total']['provision_weight'], 20926)
+            self.assertEqual(grouped['total']['provision_weight'], grouped['stats']['provision_weight'])
             self.assertEqual(grouped['stats']['provision_weight'], 66150)
             self.assertEqual(report(path=['CHAIN'])['stats']['provision_weight'], 66150)
             inactive_only = fetch_purchase_plan_composition_data(None,
                 {'location_group': ['BARODA']}, authorized_branch_ids=[126])
             self.assertEqual(inactive_only['stats']['provision_weight'], 0)
+            self.assertEqual(inactive_only['total']['provision_weight'], 0)
             self.assertEqual(inactive_only['stats']['inshop_weight'], 0)
             self.assertEqual(grouped['stats']['inshop_weight'], 2000)
             db.session.add(Snapshot(id=5, branch_id=126, location_group='BARODA',

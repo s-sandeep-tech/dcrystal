@@ -667,7 +667,7 @@ def fetch_purchase_plan_composition_data(
         'total': {
             'sales_weight': grand_sales_weight,
             'sales_pieces': grand_sales_pieces,
-            'provision_weight': grand_stock_weight,
+            'provision_weight': active_provision,
             'provision_qty': grand_provision_qty,
             'sales_composition': 100.0 if grand_sales_weight > 0 else 0.0,
             'stock_composition': 100.0 if grand_stock_weight > 0 else 0.0,
