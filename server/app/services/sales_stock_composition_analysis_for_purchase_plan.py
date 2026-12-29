@@ -196,7 +196,7 @@ def get_purchase_plan_options(authorized_branch_ids: Optional[List[int]] = None)
     }
 
 
-def _group_stock_turns(cutoff, selections, authorized_ids, hierarchy, path, level):
+def _group_stock_scope(cutoff, selections, authorized_ids):
     """Resolve membership before filtering products. Stock rows may lack branch metadata."""
     branch = Snapshot.branch_id
     base = _apply_branch_scope(db.session.query(Snapshot), branch, None, authorized_ids)
@@ -234,8 +234,7 @@ def _group_stock_turns(cutoff, selections, authorized_ids, hierarchy, path, leve
 
     wanted = {group_key(b) for b in selected}
     members = {b for b in groups.keys() | selected if group_key(b) in wanted}
-    if not members:
-        return (None, None), {}, 0.0, 0.0
+    active_ids = {bid for bid in members if 'ACTIVE' in statuses.get(bid, ())}
 
     periods = {}
     for bid in members:
@@ -263,6 +262,12 @@ def _group_stock_turns(cutoff, selections, authorized_ids, hierarchy, path, leve
             expr, values = func.upper(expr), [v.upper() for v in values]
         query = query.filter(expr.in_(values))
 
+    return query, active_ids, factors, group_key
+
+
+def _group_stock_turns(cutoff, selections, authorized_ids, hierarchy, path, level):
+    query, active_ids, factors, group_key = _group_stock_scope(cutoff, selections, authorized_ids)
+    branch = Snapshot.branch_id
     # Keep off-path rows in the grand total without creating visible hierarchy rows.
     label = dimension_expr(level)
     for name, value in zip(hierarchy, path):
@@ -271,13 +276,14 @@ def _group_stock_turns(cutoff, selections, authorized_ids, hierarchy, path, leve
     if cutoff:
         sales = case((Snapshot.date <= cutoff, sales), else_=0)
     amounts = query.with_entities(
-        branch, label, func.sum(sales), func.sum(Snapshot.provision_weight),
+        branch, label, func.sum(sales), func.sum(Snapshot.provision_weight), func.sum(Snapshot.provision_qty),
         func.sum(Snapshot.inshop_weight), func.count() - func.count(Snapshot.inshop_weight)
     ).group_by(branch, label)
     totals = {}
-    for bid, item, weight, provision, shop, missing_shop in amounts:
+    provisions = {}
+    for bid, item, weight, provision, qty, shop, missing_shop in amounts:
         key = group_key(bid)
-        active = 'ACTIVE' in statuses.get(bid, ())
+        active = bid in active_ids
         for bucket in ([None, item] if item is not None else [None]):
             annual, stock, shop_total = totals.get(bucket, (0, 0, 0))
             if weight:
@@ -285,6 +291,9 @@ def _group_stock_turns(cutoff, selections, authorized_ids, hierarchy, path, leve
                           if annual is not None and key in factors else None)
             if active:
                 stock += float(provision or 0)
+                pieces = provisions.get(bucket, (0.0, 0.0))[1] + float(qty or 0)
+                if stock or pieces or bucket in provisions:
+                    provisions[bucket] = stock, pieces
                 if missing_shop:
                     shop_total = None
                 elif shop_total is not None:
@@ -294,8 +303,8 @@ def _group_stock_turns(cutoff, selections, authorized_ids, hierarchy, path, leve
         k: (compute_turn_ratio(annual, stock), compute_turn_ratio(annual, shop))
         for k, (annual, stock, shop) in totals.items()
     }
-    _, active_provision, active_shop = totals.get(None, (0.0, 0.0, 0.0))
-    return turns.pop(None, (None, None)), turns, active_provision, active_shop
+    _, _, active_shop = totals.get(None, (0.0, 0.0, 0.0))
+    return turns.pop(None, (None, None)), turns, provisions, active_shop
 
 
 def fetch_purchase_plan_composition_data(
@@ -368,20 +377,8 @@ def fetch_purchase_plan_composition_data(
             items.append({'label': 'Others', 'weight': others})
 
         # Query stock contributors
-        stock_c_q = db.session.query(Snapshot)
-        if selected_date:
-            stock_c_q = stock_c_q.filter(or_(Snapshot.date <= selected_date, Snapshot.date.is_(None)))
-        stock_c_q = _apply_branch_scope(stock_c_q, Snapshot.branch_id, selections.get('branch_id'), authorized_branch_ids)
-        for name in FILTERS:
-            if name == 'branch_id':
-                continue
-            vals = selections.get(name)
-            if vals:
-                if name == 'division':
-                    upper_vals = [v.upper() for v in vals]
-                    stock_c_q = stock_c_q.filter(func.upper(dimension_expr('division')).in_(upper_vals))
-                else:
-                    stock_c_q = stock_c_q.filter(dimension_expr(name).in_(vals))
+        scope, active_ids, _, _ = _group_stock_scope(selected_date, selections, authorized_branch_ids)
+        stock_c_q = scope.filter(Snapshot.branch_id.in_(active_ids))
 
         for name, value in zip(hierarchy, path):
             stock_c_q = stock_c_q.filter(dimension_expr(name) == value)
@@ -526,13 +523,10 @@ def fetch_purchase_plan_composition_data(
         for k in (HIERARCHY + [f for f in FILTERS if f not in HIERARCHY and f != 'branch_id'])
     }
     dims = list(filter_dims.values())
-    prov_expr = func.coalesce(Snapshot.provision_weight, 0)
     stock_subq = db.session.query(
         Snapshot.branch_id.label('branch_id'),
         Snapshot.date.label('date'),
         *dims,
-        prov_expr.label('provision'),
-        Snapshot.provision_qty.label('provision_qty'),
         Snapshot.inshop_weight.label('inshop_weight')
     ).subquery()
 
@@ -555,16 +549,12 @@ def fetch_purchase_plan_composition_data(
     # Overall totals are independent of the expanded path/hierarchy/sort.
     def build_overall_totals():
         sales = aggregate_sales_weights(sales_q).get(None, [0.0] * 6)
-        provision, quantity, shop, missing = stock_q.with_entities(
-            func.sum(stock_subq.c.provision),
-            func.sum(stock_subq.c.provision_qty),
+        shop, missing = stock_q.with_entities(
             func.sum(stock_subq.c.inshop_weight),
             func.count() - func.count(stock_subq.c.inshop_weight),
         ).one()
         return {
             'sales': sales,
-            'provision': float(provision or 0),
-            'quantity': float(quantity or 0),
             'shop': None if missing else float(shop or 0),
         }
 
@@ -578,8 +568,6 @@ def fetch_purchase_plan_composition_data(
     grand_sales_pieces = None if total_sales_agg[5] else total_sales_agg[4]
     grand_sales_weight = float(total_sales_agg[0] or 0)
     grand_includes_projection = bool(total_sales_agg[3])
-    grand_stock_weight = totals['provision']
-    grand_provision_qty = totals['quantity']
     grand_shop_weight = totals['shop']
 
     # Drilldown filtering
@@ -591,16 +579,15 @@ def fetch_purchase_plan_composition_data(
     cur_level = hierarchy[depth] if depth < len(hierarchy) else hierarchy[-1]
     can_expand = depth < (len(hierarchy) - 1)
 
-    (grand_turn_weight, grand_shop_turn), group_turns, active_provision, active_shop = _group_stock_turns(
+    (grand_turn_weight, grand_shop_turn), group_turns, provisions, active_shop = _group_stock_turns(
         selected_date, selections, authorized_branch_ids, hierarchy, path, cur_level)
+    active_provision, grand_provision_qty = provisions.pop(None, (0.0, 0.0))
     sales_group_map = aggregate_sales_weights(sales_q, dimension_expr(cur_level))
 
     stock_group_rows = stock_q.with_entities(
         getattr(stock_subq.c, cur_level),
-        func.sum(stock_subq.c.provision),
         func.sum(stock_subq.c.inshop_weight),
         func.count() - func.count(stock_subq.c.inshop_weight),
-        func.sum(stock_subq.c.provision_qty),
     ).group_by(getattr(stock_subq.c, cur_level)).all()
 
     combined_groups: Dict[str, Dict[str, Any]] = {}
@@ -612,49 +599,40 @@ def fetch_purchase_plan_composition_data(
             'sales_weight': totals[0],
             'sales_pieces': None if totals[5] else totals[4],
             'annualised_sales_weight': ann_wt,
-            'provision_weight': 0.0,
-            'provision_qty': 0.0,
             'inshop_weight': 0.0,
             'includes_projection': bool(totals[3])
         }
 
     for row in stock_group_rows:
         lbl = row[0] or '(Unspecified)'
-        pw = float(row[1] or 0)
-        if lbl not in combined_groups:
-            combined_groups[lbl] = {
-                'sales_weight': 0.0,
-                'sales_pieces': 0.0,
-                'annualised_sales_weight': 0.0,
-                'provision_weight': pw,
-                'includes_projection': False
-            }
-        else:
-            combined_groups[lbl]['provision_weight'] = pw
-        combined_groups[lbl]['inshop_weight'] = None if row[3] else float(row[2] or 0)
-        combined_groups[lbl]['provision_qty'] = float(row[4] or 0)
+        data = combined_groups.setdefault(lbl, {})
+        data['inshop_weight'] = None if row[2] else float(row[1] or 0)
+
+    # Active branches can have stock-only products absent from the filtered sales rows.
+    for lbl in provisions:
+        combined_groups.setdefault(lbl, {})
 
     rows: List[Dict[str, Any]] = []
     for lbl, data in combined_groups.items():
-        sw = data['sales_weight']
-        pw = data['provision_weight']
+        sw = data.get('sales_weight', 0.0)
+        pw, qty = provisions.get(lbl, (0.0, 0.0))
 
         s_comp = compute_ratio(sw, grand_sales_weight)
-        st_comp = compute_ratio(pw, grand_stock_weight)
+        st_comp = compute_ratio(pw, active_provision)
         w_turn, shop_turn = group_turns.get(lbl, (None, None))
 
         rows.append({
             'label': lbl,
             'sales_weight': sw,
-            'sales_pieces': data['sales_pieces'],
+            'sales_pieces': data.get('sales_pieces', 0.0),
             'provision_weight': pw,
-            'provision_qty': data['provision_qty'],
+            'provision_qty': qty,
             'sales_composition': s_comp,
             'stock_composition': st_comp,
             'weight_turn': w_turn,
-            'inshop_weight': data['inshop_weight'],
+            'inshop_weight': data.get('inshop_weight', 0.0),
             'shop_weight_turn': shop_turn,
-            'includes_projection': data['includes_projection']
+            'includes_projection': data.get('includes_projection', False)
         })
 
     sorted_rows = sort_purchase_plan_rows(rows, sort_by=sort_by, sort_order=sort_order)
@@ -670,7 +648,7 @@ def fetch_purchase_plan_composition_data(
             'provision_weight': active_provision,
             'provision_qty': grand_provision_qty,
             'sales_composition': 100.0 if grand_sales_weight > 0 else 0.0,
-            'stock_composition': 100.0 if grand_stock_weight > 0 else 0.0,
+            'stock_composition': 100.0 if active_provision > 0 else 0.0,
             'weight_turn': grand_turn_weight,
             'inshop_weight': grand_shop_weight,
             'shop_weight_turn': grand_shop_turn,

@@ -46,7 +46,7 @@ class PurchasePlanServiceTests(unittest.TestCase):
                     branch_status=status, division='Gold', section='CHAIN', classification='A',
                     min_trans_date=date.fromisoformat('2026-' + first) if first else None,
                     date=date.fromisoformat('2026-' + last) if last else None,
-                    gross_weight=sales, provision_weight=stock, inshop_weight=1000))
+                    gross_weight=sales, provision_weight=stock, provision_qty=i, inshop_weight=1000))
             db.session.commit()
             expected = 74802.933 * 365 / 266 / 66150
             def report(**kwargs):
@@ -64,6 +64,13 @@ class PurchasePlanServiceTests(unittest.TestCase):
             self.assertAlmostEqual(grouped['total']['weight_turn'], expected)
             self.assertEqual(grouped['total']['provision_weight'], grouped['stats']['provision_weight'])
             self.assertEqual(grouped['stats']['provision_weight'], 66150)
+            self.assertEqual(grouped['total']['provision_qty'], 5)
+            for result in (grouped, report(path=['CHAIN'])):
+                row, = result['rows']
+                self.assertEqual(row['provision_weight'], 66150)
+                self.assertEqual(row['provision_qty'], 5)
+                self.assertEqual(row['stock_composition'], 100)
+            self.assertEqual(report(contributors=True)['stock']['net_weight'], 66150)
             self.assertEqual(report(path=['CHAIN'])['stats']['provision_weight'], 66150)
             inactive_only = fetch_purchase_plan_composition_data(None,
                 {'location_group': ['BARODA']}, authorized_branch_ids=[126])
@@ -78,6 +85,26 @@ class PurchasePlanServiceTests(unittest.TestCase):
             drill = report(path=['CHAIN'])
             self.assertAlmostEqual(drill['rows'][0]['weight_turn'], expected)
             self.assertAlmostEqual(drill['total']['weight_turn'], 75802.933 * 365 / 266 / 66150)
+
+    def test_provision_includes_stock_only_sections_without_location_tags(self):
+        app = Flask(__name__)
+        app.config.update(TESTING=True, SQLALCHEMY_DATABASE_URI='sqlite:///:memory:')
+        db.init_app(app)
+        with app.app_context():
+            db.metadata.create_all(db.engine, tables=[Snapshot.__table__])
+            db.session.add_all([
+                Snapshot(id=1, branch_id=1, branch_status='Active', location_group='North',
+                         date=date(2026, 9, 30), section='CHAIN', provision_weight=304, provision_qty=29),
+                Snapshot(id=2, branch_id=1, section='RING', provision_weight=31993, provision_qty=178),
+            ])
+            db.session.commit()
+            result = fetch_purchase_plan_composition_data(None, {'location_group': ['North']})
+            rows = result['rows']
+            self.assertEqual({r['label']: r['provision_weight'] for r in rows},
+                             {'CHAIN': 304, 'RING': 31993})
+            self.assertEqual(result['stats']['provision_weight'], 32297)
+            self.assertEqual(sum(r['provision_qty'] for r in rows), 207)
+            self.assertAlmostEqual(sum(r['stock_composition'] for r in rows), 100)
 
     def test_baroda_shop_turn_uses_active_branch_even_for_untagged_stock(self):
         app = Flask(__name__)
@@ -169,7 +196,7 @@ class PurchasePlanServiceTests(unittest.TestCase):
                     (Decimal('10'), 'COLLECTION X', '22', 100),
                     (Decimal('10'), 'COLLECTION Y', '18', 200),
                     (Decimal('20'), 'COLLECTION X', '18', 300)], 1):
-                db.session.add(Snapshot(id=i, branch_id=1, date=date(2026, 9, 30),
+                db.session.add(Snapshot(id=i, branch_id=1, branch_status="Active", date=date(2026, 9, 30),
                     weight=group_weight, master_collection='SAME MASTER', collection=collection, purity=purity,
                     gross_weight=weight, provision_weight=weight / 2,
                     pieces=Decimal(str(weight)) / 80, provision_qty=Decimal(str(weight)) / 40))
@@ -224,7 +251,7 @@ class PurchasePlanServiceTests(unittest.TestCase):
                     (1, None, 'STOCK ONLY', None, Decimal('3.125'), 0),
                     (1, date(2026, 10, 1), 'FUTURE', 90, 90, 900),
                     (2, date(2026, 9, 30), 'OTHER BRANCH', 80, 80, 800)], 1):
-                db.session.add(Snapshot(id=i, branch_id=branch, date=dt, section=section,
+                db.session.add(Snapshot(id=i, branch_id=branch, branch_status="Active", date=dt, section=section,
                     division='Gold', pieces=pieces, provision_qty=qty,
                     gross_weight=weight, provision_weight=weight / 2))
             db.session.commit()
@@ -243,7 +270,7 @@ class PurchasePlanServiceTests(unittest.TestCase):
             empty = fetch_purchase_plan_composition_data(date(2026, 9, 30), {'branch_id': ['999']})
             self.assertEqual(empty['total']['sales_pieces'], 0)
             self.assertEqual(empty['total']['provision_qty'], 0)
-            db.session.add(Snapshot(id=6, branch_id=1, date=date(2026, 9, 30),
+            db.session.add(Snapshot(id=6, branch_id=1, branch_status="Active", date=date(2026, 9, 30),
                                     section='CHAIN', pieces=None))
             db.session.commit()
             missing = fetch_purchase_plan_composition_data(date(2026, 9, 30), {'branch_id': ['1']})
@@ -306,9 +333,9 @@ class PurchasePlanServiceTests(unittest.TestCase):
         with app.app_context():
             db.metadata.create_all(db.engine, tables=[Snapshot.__table__])
             db.session.add_all([
-                Snapshot(id=1, branch_id=1, date=date(2026, 9, 30), section='BANGLE',
+                Snapshot(id=1, branch_id=1, branch_status="Active", date=date(2026, 9, 30), section='BANGLE',
                          classification='GENERIC', gross_weight=500, provision_weight=200),
-                Snapshot(id=2, branch_id=1, date=date(2026, 9, 30), section='BANGLE',
+                Snapshot(id=2, branch_id=1, branch_status="Active", date=date(2026, 9, 30), section='BANGLE',
                          classification='BRAND', gross_weight=300, provision_weight=400),
                 Snapshot(id=3, branch_id=1, date=None, section='BANGLE',
                          classification='LIFESTYLE', gross_weight=0, provision_weight=600),
@@ -465,7 +492,7 @@ class PurchasePlanSecurityAndRouteTests(unittest.TestCase):
             self.assertEqual(self.client.get(endpoint + '?division=Gold', headers=self.headers()).text, '100.0')
             self.assertEqual(self.client.get(endpoint + '?division=Gold', headers=self.headers()).text, '100.0')
             self.assertEqual(redis.setex.call_count, 3)
-            self.assertTrue(redis.setex.call_args.args[0].startswith('purchase-plan:main:v8:'))
+            self.assertTrue(redis.setex.call_args.args[0].startswith('purchase-plan:main:v9:'))
             self.assertEqual(redis.setex.call_args.args[1], 10800)
             self.assertEqual(self.client.get(endpoint + '?division=Silver', headers=self.headers()).text, '0.0')
 
