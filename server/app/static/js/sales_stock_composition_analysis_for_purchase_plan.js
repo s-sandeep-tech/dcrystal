@@ -563,12 +563,15 @@ async function exportPurchasePlanToExcel() {
     if (icon) icon.textContent = 'hourglass_empty';
 
     try {
-        collectPurchasePlanFilterValues();
-        const payload = {
-            filters: purchasePlanFilterValues,
-            socket_id: window.socket ? window.socket.id : null
-        };
-
+        const filters = {};
+        for (const [key, value] of buildPurchasePlanRequestParams()) {
+            if (['date', 'sort_by', 'sort_order', 'hierarchy_root', 'search'].includes(key)) {
+                filters[key] = value;
+            } else {
+                (filters[key] ??= []).push(value);
+            }
+        }
+        const payload = {filters};
         const headers = await getPurchasePlanAuthHeaders();
         const response = await fetch('/api/sales-stock-composition-analysis-for-purchase-plan/export', {
             method: 'POST',
@@ -576,14 +579,15 @@ async function exportPurchasePlanToExcel() {
             body: JSON.stringify(payload)
         });
 
-        const result = await response.json();
-        if (result.status === 'success' || result.task_id) {
-            if (window.showToast) {
-                window.showToast('Export job queued. Download will begin shortly.', 'success');
-            }
-        } else {
-            throw new Error(result.message || 'Export failed');
+        if (!response.ok || !response.headers.get('Content-Disposition')?.includes('attachment')) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(error.message || error.error || 'Export failed');
         }
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(await response.blob());
+        link.download = 'purchase-plan.xlsx';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     } catch (err) {
         console.error('Export failed:', err);
         if (window.showToast) {

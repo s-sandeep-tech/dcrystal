@@ -773,6 +773,41 @@ class TemplateRenderingTests(unittest.TestCase):
                 admin_opts = client.get('/api/sales-stock-composition-analysis-for-purchase-plan/options', headers=admin_headers).get_json()
                 self.assertEqual(sorted(loc['value'] for loc in admin_opts['locations']), ['10', '20'])
 
+                # The token's login must override the stale ADMIN session above.
+                from io import BytesIO
+                from openpyxl import load_workbook
+                from scripts import add_sales_stock_composition_purchase_plan_menu as setup
+                with patch.object(setup, 'create_app', return_value=app), patch.object(setup, 'increment_rbac_version'):
+                    setup.add_menu()
+                    setup.add_menu()
+                bh = Role.query.filter_by(name='BUSINESS_HEAD').one()
+                self.assertEqual([m.url for m in bh.menus], [menu.url])
+                sm_user.roles = [bh]
+                db.session.commit()
+                api = '/api' + menu.url
+                with patch('app.utils.sync_tasks.get_external_db_connection') as connect:
+                    cursor = connect.return_value.cursor.return_value.__enter__.return_value
+                    cursor.fetchall.return_value = [(10,), (10,)]
+                    opts = client.get(api + '/options', headers=sm_headers).get_json()
+                    self.assertEqual([loc['value'] for loc in opts['locations']], ['10'])
+                    self.assertEqual(cursor.execute.call_args.args[1], ('1001',))
+                    connect.return_value.close.assert_called_once()
+                    result = client.get(api + '/contributors?branch_id=20', headers=sm_headers)
+                    self.assertEqual(result.get_json()['sales']['items'], [])
+                    with patch('app.utils.decorators.get_user_permissions', return_value={'report.export'}):
+                        result = client.post(api + '/export', headers=sm_headers,
+                                             json={'filters': {'branch_id': ['10', '20']}})
+                        self.assertEqual(result.status_code, 200)
+                        rows = list(load_workbook(BytesIO(result.data)).active.values)
+                        self.assertEqual([row[0] for row in rows[1:]], ['CHAIN', 'Total'])
+                        self.assertEqual(rows[-1][1], 100)
+                    cursor.fetchall.return_value = [(10,), (20,)]
+                    self.assertEqual(len(client.get(api + '/options', headers=sm_headers).get_json()['locations']), 2)
+                    cursor.fetchall.return_value = []
+                    self.assertEqual(client.get(api + '/options', headers=sm_headers).get_json()['locations'], [])
+                    connect.side_effect = RuntimeError('offline')
+                    self.assertEqual(client.get(api + '/options', headers=sm_headers).status_code, 503)
+
             db.session.remove()
 
 

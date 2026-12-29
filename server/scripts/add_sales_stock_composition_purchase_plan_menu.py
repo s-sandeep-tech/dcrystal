@@ -5,7 +5,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import create_app
 from app.extensions import db
-from app.models.rbac import Menu
+from app.models.rbac import Menu, Role, Permission
 from app.utils.rbac_cache import increment_rbac_version
 
 
@@ -17,22 +17,25 @@ def add_menu():
         sort_order = 16004
 
         menu = Menu.query.filter_by(url=url).first()
-        if menu:
-            print(f"Menu already exists: {title}")
-            return
+        if not menu:
+            menu = Menu(title=title, url=url, icon="pie_chart", sort_order=sort_order,
+                        permission_required="dashboard.view")
+            db.session.add(menu)
 
-        db.session.add(Menu(
-            title=title,
-            url=url,
-            icon="pie_chart",
-            sort_order=sort_order,
-            permission_required="dashboard.view",
-        ))
+        role = Role.query.filter_by(name="BUSINESS_HEAD").one_or_none()
+        if not role:
+            role = Role(name="BUSINESS_HEAD")
+            db.session.add(role)
+        if menu not in role.menus:
+            role.menus.append(menu)
+        if menu.permission_required == "dashboard.view":
+            permission = Permission.query.filter_by(name="dashboard.view").one()
+            if permission not in role.permissions:
+                role.permissions.append(permission)
         db.session.commit()
         increment_rbac_version()
-        print(f"Menu created: {title}")
+        print(f"BUSINESS_HEAD menu configured: {title}")
 
 
 if __name__ == "__main__":
     add_menu()
-

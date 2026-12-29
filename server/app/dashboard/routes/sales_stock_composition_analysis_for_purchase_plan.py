@@ -4,10 +4,14 @@ import json
 import logging
 from flask import current_app, jsonify, render_template, request, session
 from flask_jwt_extended import jwt_required, get_jwt_identity
-from sqlalchemy import func
+from contextlib import closing
+from functools import wraps
+from io import BytesIO
+from flask import send_file
+from app.models.auth import User
+from app.utils.access_policy import effective_roles
 from app.dashboard import dashboard_bp
 from app.extensions import db
-from app.models.sales_stock_composition_analysis import SalesStockCompositionAnalysisSnapshot as Snapshot
 from app.models.snapshots import BranchAuthoritySnapshot
 from app.models.core import Notification
 from app.services.purchase_plan_cache import (
@@ -21,6 +25,7 @@ from app.services.sales_stock_composition_analysis_for_purchase_plan import (
     calculate_fy_factor,
     fetch_purchase_plan_composition_data,
     get_purchase_plan_options,
+    latest_purchase_plan_date,
     purchase_plan_hierarchy,
 )
 from app.utils.decorators import require_report_access, require_role, require_perm
@@ -46,31 +51,58 @@ def get_selected_hierarchy_root():
     return root if root in HIERARCHY else HIERARCHY[0]
 
 
-def get_authorized_branch_ids():
-    """Return authorized branch IDs for SHOWROOM_MANAGER via BranchAuthoritySnapshot, or None if unrestricted."""
-    roles = [str(r).upper() for r in session.get('roles', [])]
-    is_admin = 'ADMIN' in roles
-    is_manager = any(r in roles for r in ['MANAGER_2', 'MANAGER-BIC', 'TSK_DIRECTOR'])
-    is_showroom_manager = 'SHOWROOM_MANAGER' in roles
-    user_id = session.get('user_id')
+def business_head_branches(employee_code):
+    from app.utils.sync_tasks import get_external_db_connection
 
-    if not is_admin and not is_manager and is_showroom_manager:
-        if not user_id:
-            return []
+    code = (employee_code or '').strip()
+    if not code:
+        return []
+    with closing(get_external_db_connection()) as connection, connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT DISTINCT branch_id
+            FROM ext_view.vw_branch_hierarchy_purchase_bh_data
+            WHERE business_head_emp_code::text = %s AND branch_id IS NOT NULL
+        """, (code,))
+        return sorted({int(row[0]) for row in cursor.fetchall()})
+
+
+def get_authorized_branch_ids():
+    """None means unrestricted. An empty list authorizes no branches."""
+    user = db.session.get(User, int(get_jwt_identity()))
+    roles = {role.upper() for role in effective_roles(user)}
+    if roles.intersection({'ADMIN', 'MANAGER_2', 'MANAGER-BIC', 'TSK_DIRECTOR'}):
+        return None
+    if 'BUSINESS_HEAD' in roles:
+        return business_head_branches(user.user_id)
+    if 'SHOWROOM_MANAGER' in roles:
         try:
-            emp_code_int = int(user_id)
-            auth_records = BranchAuthoritySnapshot.query.filter_by(emp_code=emp_code_int).all()
-            return sorted({r.branch_id for r in auth_records if r.branch_id is not None})
+            code = int(user.user_id)
         except (ValueError, TypeError):
             return []
+        records = BranchAuthoritySnapshot.query.filter_by(emp_code=code).all()
+        return sorted({r.branch_id for r in records if r.branch_id is not None})
     return None
+
+
+def with_branch_scope(view):
+    @wraps(view)
+    def scoped():
+        try:
+            ids = get_authorized_branch_ids()
+        except Exception:
+            logger.exception('Unable to resolve purchase plan branch access')
+            db.session.rollback()
+            return jsonify(error='Branch access is temporarily unavailable'), 503
+        return view(authorized_branch_ids=ids)
+    return scoped
 
 
 @dashboard_bp.route('/api/sales-stock-composition-analysis-for-purchase-plan/contributors')
 @jwt_required()
 @require_report_access(ROUTE_URL)
 @measure_purchase_plan('contributors')
-def sales_stock_composition_analysis_for_purchase_plan_contributors():
+@with_branch_scope
+def sales_stock_composition_analysis_for_purchase_plan_contributors(authorized_branch_ids):
     try:
         path = json.loads(request.args.get('path', '[]'))
         root = get_selected_hierarchy_root()
@@ -78,7 +110,6 @@ def sales_stock_composition_analysis_for_purchase_plan_contributors():
             return jsonify(error='Invalid hierarchy path'), 400
         selections = {k: request.args.getlist(k) for k in FILTERS if request.args.getlist(k)}
         selected_date = get_selected_date()
-        authorized_branch_ids = get_authorized_branch_ids()
         data = cached_purchase_plan_value(
             'contributors', [selected_date.isoformat() if selected_date else None,
                              normalized_selections(selections), path, root, authorized_branch_ids],
@@ -97,15 +128,15 @@ def sales_stock_composition_analysis_for_purchase_plan_contributors():
 @dashboard_bp.route(ROUTE_URL)
 @require_report_access(ROUTE_URL)
 @measure_purchase_plan('page')
-def sales_stock_composition_analysis_for_purchase_plan_page():
+@with_branch_scope
+def sales_stock_composition_analysis_for_purchase_plan_page(authorized_branch_ids):
     try:
         unread_count = Notification.query.filter_by(is_read=False).count()
-        snapshot_date = db.session.query(func.max(Snapshot.date)).scalar()
+        snapshot_date = latest_purchase_plan_date(authorized_branch_ids)
         sync_time = snapshot_date.strftime("%d, %I:%M %p") if snapshot_date else datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%I:%M %p")
         permissions = session.get('permissions', [])
 
         factor, fy_days, elapsed_days, fy_label = calculate_fy_factor(snapshot_date or date.today())
-        authorized_branch_ids = get_authorized_branch_ids()
         filter_options = cached_purchase_plan_value(
             'options', [authorized_branch_ids],
             lambda: get_purchase_plan_options(authorized_branch_ids=authorized_branch_ids))
@@ -143,7 +174,8 @@ def sales_stock_composition_analysis_for_purchase_plan_page():
 @jwt_required()
 @require_report_access(ROUTE_URL)
 @measure_purchase_plan('main')
-def get_sales_stock_composition_analysis_for_purchase_plan_partial():
+@with_branch_scope
+def get_sales_stock_composition_analysis_for_purchase_plan_partial(authorized_branch_ids):
     try:
         selections = {}
         for k in FILTERS:
@@ -159,7 +191,6 @@ def get_sales_stock_composition_analysis_for_purchase_plan_partial():
         sort_by, sort_order = get_selected_sort()
         hierarchy_root = get_selected_hierarchy_root()
         selected_date = get_selected_date()
-        authorized_branch_ids = get_authorized_branch_ids()
         data = cached_purchase_plan_data(
             selected_date, selections, path, sort_by, sort_order, hierarchy_root,
             lambda: fetch_purchase_plan_composition_data(
@@ -201,7 +232,8 @@ def get_sales_stock_composition_analysis_for_purchase_plan_partial():
 @jwt_required()
 @require_report_access(ROUTE_URL)
 @measure_purchase_plan('branch')
-def get_sales_stock_composition_analysis_for_purchase_plan_branch():
+@with_branch_scope
+def get_sales_stock_composition_analysis_for_purchase_plan_branch(authorized_branch_ids):
     try:
         path_str = request.args.get('path', '[]')
         path = json.loads(path_str) if path_str else []
@@ -217,7 +249,6 @@ def get_sales_stock_composition_analysis_for_purchase_plan_branch():
         sort_by, sort_order = get_selected_sort()
         selected_date = get_selected_date()
         hierarchy_root = get_selected_hierarchy_root()
-        authorized_branch_ids = get_authorized_branch_ids()
         data = cached_purchase_plan_value(
             'branch', [selected_date.isoformat() if selected_date else None,
                        normalized_selections(selections), path, sort_by, sort_order, hierarchy_root,
@@ -244,9 +275,9 @@ def get_sales_stock_composition_analysis_for_purchase_plan_branch():
 @jwt_required()
 @require_report_access(ROUTE_URL)
 @measure_purchase_plan('options')
-def sales_stock_composition_analysis_for_purchase_plan_options():
+@with_branch_scope
+def sales_stock_composition_analysis_for_purchase_plan_options(authorized_branch_ids):
     try:
-        authorized_branch_ids = get_authorized_branch_ids()
         return jsonify(cached_purchase_plan_value(
             'options', [authorized_branch_ids],
             lambda: get_purchase_plan_options(authorized_branch_ids=authorized_branch_ids)))
@@ -260,7 +291,6 @@ def sales_stock_composition_analysis_for_purchase_plan_options():
 @require_role(['ADMIN', 'DATA_SYNC_USER'])
 def trigger_sync_sales_stock_composition_analysis_for_purchase_plan():
     from app.utils.sync_manager import sync_sales_stock_composition_analysis_data
-    from app.models.auth import User
     user = db.session.get(User, int(get_jwt_identity()))
     return jsonify(sync_sales_stock_composition_analysis_data(user.user_id))
 
@@ -269,25 +299,35 @@ def trigger_sync_sales_stock_composition_analysis_for_purchase_plan():
 @jwt_required()
 @require_report_access(ROUTE_URL)
 @require_perm('report.export')
-def export_sales_stock_composition_analysis_for_purchase_plan():
+@with_branch_scope
+def export_sales_stock_composition_analysis_for_purchase_plan(authorized_branch_ids):
+    from openpyxl import Workbook
+
+    filters = (request.get_json() or {}).get('filters', {})
     try:
-        from app.utils.export_service import create_export_job
-        data = request.get_json() or {}
-        filters = data.get('filters', {})
-        if filters.get('date'):
-            date.fromisoformat(filters['date'])
-        socket_id = data.get('socket_id')
-        user_id = get_jwt_identity()
-
-        task_payload = {
-            'report_type': 'sales_stock_composition_analysis_for_purchase_plan',
-            'filters': filters,
-            'socket_id': socket_id,
-            'user_id': user_id
-        }
-
-        job_result = create_export_job(task_payload)
-        return jsonify(job_result), 200
-    except Exception as e:
-        logger.exception("Failed to queue sales_stock_composition_analysis_for_purchase_plan export: %s", str(e))
-        return jsonify({"status": "error", "message": str(e)}), 500
+        cutoff = date.fromisoformat(filters['date']) if filters.get('date') else None
+    except (ValueError, TypeError):
+        return jsonify(message='Invalid date'), 400
+    selections = {key: filters[key] for key in FILTERS if filters.get(key)}
+    if any(not isinstance(values, list) for values in selections.values()):
+        return jsonify(message='Expected filter arrays'), 400
+    root = filters.get('hierarchy_root')
+    data = fetch_purchase_plan_composition_data(
+        cutoff, selections, authorized_branch_ids=authorized_branch_ids,
+        hierarchy_root=root if root in HIERARCHY else HIERARCHY[0],
+        sort_by=filters.get('sort_by', 'label'), sort_order=filters.get('sort_order', 'asc'))
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Purchase Plan'
+    columns = ('label', 'sales_weight', 'sales_pieces', 'provision_weight', 'provision_qty',
+               'sales_composition', 'stock_composition', 'weight_turn', 'inshop_weight',
+               'shop_weight_turn')
+    sheet.append([key.replace('_', ' ').title() for key in columns])
+    for row in data['rows']:
+        sheet.append([row.get(key) for key in columns])
+        sheet.cell(sheet.max_row, 1).data_type = 's'
+    sheet.append(['Total'] + [data['total'].get(key) for key in columns[1:]])
+    output = BytesIO()
+    book.save(output)
+    output.seek(0)
+    return send_file(output, as_attachment=True, download_name='purchase-plan.xlsx')

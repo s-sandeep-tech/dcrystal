@@ -120,7 +120,7 @@ def sort_purchase_plan_rows(rows: List[Dict[str, Any]], sort_by: str = 'label', 
 
 
 def _apply_branch_scope(query, column, selected_vals, authorized_branch_ids):
-    """Restrict a query to selected and/or SHOWROOM_MANAGER-authorized branch IDs."""
+    """Restrict a query to selected and/or role-authorized branch IDs."""
     selected_ids = [int(v) for v in (selected_vals or []) if str(v).isdigit()]
     if authorized_branch_ids is not None:
         allowed_set = set(authorized_branch_ids)
@@ -131,6 +131,12 @@ def _apply_branch_scope(query, column, selected_vals, authorized_branch_ids):
     if selected_ids:
         return query.filter(column.in_(selected_ids))
     return query
+
+
+def latest_purchase_plan_date(authorized_branch_ids):
+    return _apply_branch_scope(
+        db.session.query(func.max(Snapshot.date)), Snapshot.branch_id, None, authorized_branch_ids
+    ).scalar()
 
 
 def get_purchase_plan_options(authorized_branch_ids: Optional[List[int]] = None) -> Dict[str, Any]:
@@ -316,7 +322,7 @@ def fetch_purchase_plan_composition_data(
     hierarchy = purchase_plan_hierarchy(hierarchy_root)
 
     selected_date = source_date
-    effective_date = selected_date or db.session.query(func.max(Snapshot.date)).scalar()
+    effective_date = selected_date or latest_purchase_plan_date(authorized_branch_ids)
     factor, inclusive_fy_days, inclusive_elapsed_days, fy_label = calculate_fy_factor(effective_date)
 
     # Base sales query
