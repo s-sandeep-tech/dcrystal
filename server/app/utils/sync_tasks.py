@@ -192,14 +192,14 @@ def get_external_db_connection():
         logger.error(f"Failed to connect to external DB: {str(e)}")
         raise e
 
-def get_kjch_db_connection():
+def _connect_kjch(database):
     """Establishes a connection to the external KJCH database."""
     host = "kj-az1-prod1-dexcd-psql-db1.postgres.database.azure.com"
     
     try:
         conn = psycopg2.connect(
             host=host,
-            database="KJCHPilotDB",
+            database=database,
             user="reportuser",
             password="rEp@eP@mU@20_78",
             port=5432,
@@ -214,6 +214,15 @@ def get_kjch_db_connection():
     except Exception as e:
         logger.error(f"Failed to connect to KJCH DB: {str(e)}")
         raise e
+
+
+def get_kjch_db_connection():
+    return _connect_kjch("KJCHPilotDB")
+
+
+def get_kjch_db_external_connection():
+    return _connect_kjch("extenaldatadb")
+
 
 def sync_owner_wise_data_task(
     task_type_override=None, progress_range=(0, 100), is_subtask=False, *, batch_size=2_000,

@@ -531,6 +531,14 @@
         ]
       },
       {
+        "id": "customer-walkout",
+        "title": "Customer Walkout Analysis",
+        "href": "/customer-walkout",
+        "icon": "person_off",
+        "description": "Explore walkout reasons, potential turnover and making charge gaps.",
+        "tags": ["walkout", "sales", "opportunity"]
+      },
+      {
         "id": "sales-turnover-forecast",
         "title": "Sales Turnover Forecast",
         "href": "/sales-turnover-forecast",

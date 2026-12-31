@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Customer Walkout Analysis{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="/static/css/party_performance_matrix.css">
+<link rel="stylesheet" href="/static/css/sales_tsk_performance.css"><link rel="stylesheet" href="/static/css/walkout.css?v=3">{% endblock %}
+{% block content %}
+<main class="flex-1 min-w-0 overflow-hidden flex flex-col">
+    <!-- Header -->
+    <div
+        class="w-full bg-white dark:bg-background-dark border-b border-gray-200 dark:border-gray-800 px-4 py-2 shrink-0 flex flex-wrap gap-2 items-center justify-between">
+        <div class="flex items-center gap-4">
+            <h2 class="text-sm font-bold tracking-tight">Customer Walkout Analysis <span
+                    class="ml-2 text-[10px] font-normal px-1.5 py-0.5 bg-gray-100 dark:bg-gray-800 rounded uppercase tracking-widest text-gray-500">v1.0</span>
+            </h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+
+            <!-- Export Button -->
+            <button id="export" disabled title="Export all filtered data to Excel"
+                class="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold rounded transition-colors shadow-sm uppercase tracking-wider">
+                <span id="export-btn-icon" class="material-symbols-outlined text-[14px]">download</span>
+                <span id="export-btn-label">Export</span>
+            </button>
+
+
+            <button id="sales-filter-toggle" type="button"
+                class="inline-flex items-center justify-center w-7 h-7 rounded border border-gray-200 dark:border-gray-700 text-primary hover:bg-blue-50 dark:hover:bg-gray-800 transition-colors"
+                aria-controls="sales-sidebar" aria-expanded="true" aria-label="Hide filters" title="Hide filters">
+                <span class="material-symbols-outlined text-[17px]" aria-hidden="true">filter_alt</span>
+            </button>
+
+            <!-- Zoom Controls -->
+            <div class="flex bg-gray-100 dark:bg-gray-800 rounded p-0.5 items-center mr-2">
+                <button id="wo-out"
+                    class="p-1 px-2 text-[10px] font-bold text-gray-500 hover:text-primary transition-colors"
+                    title="Zoom Out">-</button>
+                <button id="zoom-level" 
+                    class="p-1 px-2 text-[10px] font-bold text-gray-400 hover:text-primary transition-colors border-x border-gray-200 dark:border-gray-700"
+                    title="Reset Zoom">100%</button>
+                <button id="wo-in"
+                    class="p-1 px-2 text-[10px] font-bold text-gray-500 hover:text-primary transition-colors"
+                    title="Zoom In">+</button>
+            </div>
+            <div
+                class="flex bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded px-2 py-1 items-center gap-2">
+                <span class="material-symbols-outlined text-gray-400 text-[14px]">search</span>
+                <input id="search" aria-label="Search walkouts"
+                    class="bg-transparent border-none focus:ring-0 text-[11px] w-48 placeholder:text-gray-400 text-gray-700 dark:text-white p-0"
+                    placeholder="Search..." type="text" />
+            </div>
+        </div>
+    </div>
+
+    <!-- Info Strip -->
+    <div
+        class="px-3 py-1.5 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-4 text-[10px] text-gray-500">
+            <span class="material-symbols-outlined text-[14px]">info</span>
+            <span>Visit dates {{ start.strftime('%d %b %Y') }} – {{ end.strftime('%d %b %Y') }} · Use sidebar filters to narrow the report.</span>
+        </div>
+
+        <div class="flex items-center gap-4 text-[10px] text-gray-500">
+            <div class="h-3 w-px bg-gray-200 dark:bg-gray-700"></div>
+            <span id="sync-time-info" title="Latest table update in the loaded data (IST)" class="flex items-center gap-1 whitespace-nowrap font-medium uppercase tracking-wider">
+                <span
+                    class="material-symbols-outlined text-[14px] {% if not is_today %}text-red-600 dark:text-red-500{% endif %}">schedule</span>
+                {{ sync_time }}
+            </span>
+        </div>
+    </div>
+
+<div id="wo" data-start="{{ start }}" data-end="{{ end }}" data-snapshot="{{ snapshot }}">
+<div class="filters"><div id="chips"></div></div>
+{% if error %}<p class="note" role="alert">{{ error }}</p>{% endif %}
+<div class="body" {% if error %}hidden{% endif %}>
+<small id="coverage"></small>
+<div id="cards"></div>
+<div class="pair">
+<section><header><h2>Walkout trend</h2><select aria-label="Trend interval" id="period"><option>Daily</option><option>Weekly</option><option>Monthly</option></select></header><div id="trend"></div></section>
+<section><header><h2>Return reasons</h2><small>Share of visits</small></header><div id="reasons"></div></section>
+</div>
+<section><header><h2>Performance matrix</h2><div id="pivot"></div></header><div id="matrix" class="scroll"></div></section>
+<div class="pair">
+<section><header><h2>Making charges</h2><small>Average rates · gaps in pp</small></header><div id="mc"></div></section>
+<section><header><h2>Product demand</h2><select id="product" aria-label="Product grouping"></select></header><div id="products" class="scroll"></div></section>
+</div>
+<section><header><h2 id="count"></h2><button id="view">Gallery</button></header><div class="scroll" id="details"></div><header id="pages"></header></section>
+<small>One dated submission per visit · Only numeric entries contribute to totals and averages. Range and text entries are preserved in customer details. MC gap = Final MC − Demanded MC in percentage points. Discount MC is shown as entered.</small>
+</div>
+<dialog id="drawer"></dialog>
+<script type="application/json" id="visits">{{ visits|tojson }}</script>
+</div>
+</main>
+{% endblock %}
+{% block sidebar %}
+<aside id="sales-sidebar" class="party-matrix-sidebar">
+    <form id="sales-filters" class="sales-filter-form" data-default-start="{{ start }}" data-default-end="{{ end }}">
+        <div class="party-matrix-sidebar-body">
+            <div class="party-matrix-filter-title"><h2><span class="material-symbols-outlined">filter_alt</span> Filters</h2><button id="sales-filter-close" class="party-matrix-filter-reset" type="button" aria-label="Close filters">Close</button></div>
+            <div class="sales-date-fields"><label>From <input type="date" name="start" required value="{{ start }}"></label>
+            <label>To <input type="date" name="end" required value="{{ end }}"></label></div>
+            <p class="sales-note">Visit date · up to 366 days</p>
+            <div id="wo-fields"></div>
+        </div>
+        <div class="party-matrix-sidebar-footer sales-filter-actions"><button type="reset" class="sales-filter-reset">Reset</button><button type="submit"><span class="material-symbols-outlined">search_check</span> Apply Filters</button></div>
+    </form>
+</aside>
+{% endblock %}
+{% block extra_scripts %}
+<script src="/static/js/sales_filter_dropdowns.js"></script>
+<script src="/static/js/walkout.js?v=3"></script>
+{% endblock %}

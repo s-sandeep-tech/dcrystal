@@ -59,5 +59,6 @@
 </aside>
 {% endblock %}
 {% block extra_scripts %}
-<script src="{{ url_for('static', filename='js/sales_tsk_performance.js') }}"></script>
+<script src="/static/js/sales_filter_dropdowns.js"></script>
+<script src="{{ url_for('static', filename='js/sales_tsk_performance.js', v=2) }}"></script>
 {% endblock %}

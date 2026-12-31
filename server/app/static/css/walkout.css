@@ -1,0 +1,356 @@
+#wo {
+  --ink: #182d46;
+  --muted: #597087;
+  --line: #dfe7ef;
+  --paper: white;
+  --bg: #f3f7fb;
+  --blue: #116ccd;
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    13px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.dark #wo {
+  --ink: #e2edf9;
+  --muted: #a8bbcf;
+  --line: #32465b;
+  --paper: #192737;
+  --bg: #101b28;
+  --blue: #70bdff;
+  color-scheme: dark;
+}
+#wo * {
+  box-sizing: border-box;
+}
+#wo :is(header, #controls, #pivot, #chips) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#wo header,
+#wo .filters {
+  padding: 12px 16px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+#wo .filters {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding-top: 6px;
+}
+#wo :is(h1, h2) {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+#wo h2 {
+  font-size: 15px;
+  margin-right: auto;
+}
+#wo mark {
+  border-radius: 20px;
+  padding: 4px 10px;
+  background: #ffefc4;
+  color: #845209;
+  font-size: 11px;
+  font-weight: 700;
+}
+#wo .push {
+  margin-left: auto;
+}
+#wo :is(button, input, select) {
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 12px system-ui;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 9px;
+  min-height: 32px;
+  cursor: pointer;
+}
+#wo select {
+  appearance: auto;
+  background-image: none;
+  max-width: 165px;
+}
+#wo label,
+#wo small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+#wo label > * {
+  display: block;
+  margin-top: 3px;
+}
+#wo #controls {
+  align-items: end;
+}
+#wo button:hover:not(:disabled) {
+  background: #126acc;
+  color: white;
+  border-color: #126acc;
+}
+#wo button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#wo #chips button {
+  margin-top: 7px;
+  color: var(--blue);
+  background: var(--bg);
+}
+#wo .body,
+#wo .pair,
+#wo #cards,
+#wo .gallery {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#wo .body {
+  padding: 16px;
+}
+#wo .pair {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+}
+#wo #cards {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+#wo section,
+#wo article {
+  background: var(--paper);
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  box-shadow: 0 2px 4px #18345405;
+}
+#wo article {
+  padding: 13px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#wo article b {
+  display: block;
+  font-size: clamp(17px, 1.45vw, 26px);
+  color: var(--ink);
+  margin: 5px 0;
+}
+#wo article:first-child {
+  background: #153c69;
+  color: #d9ebff;
+}
+#wo article:first-child :is(b, small) {
+  color: white;
+}
+#wo .scroll {
+  overflow: auto;
+  max-height: 420px;
+}
+#wo table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: 12px;
+  white-space: nowrap;
+  text-align: right;
+}
+#wo :is(td, th) {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+#wo th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  color: var(--muted);
+  z-index: 1;
+  text-align: inherit;
+}
+#wo tr > :first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--paper);
+  z-index: 1;
+}
+#wo tr > th:first-child {
+  z-index: 2;
+  background: var(--bg);
+}
+#wo tfoot td {
+  font-weight: bold;
+  background: var(--bg);
+  position: sticky;
+  bottom: 0;
+}
+#wo .link {
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  color: var(--blue);
+  background: transparent;
+  font: inherit;
+}
+#wo :is(#trend, #reasons, #mc, .gallery) {
+  padding: 14px 18px;
+}
+#wo .bar {
+  display: grid;
+  grid-template-columns: 125px 1fr 76px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  min-height: 34px;
+}
+#wo .bar span {
+  background: var(--bg);
+  border-radius: 6px;
+}
+#wo .bar i {
+  display: block;
+  background: #159a94;
+  height: 9px;
+  border-radius: 6px;
+}
+#wo .bar b {
+  text-align: right;
+}
+#wo .plot {
+  display: flex;
+  height: 152px;
+  align-items: end;
+  gap: 1%;
+  background: repeating-linear-gradient(
+    to top,
+    var(--line) 0 1px,
+    transparent 1px 25%
+  );
+}
+#wo .plot button {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  min-height: 2px;
+  border: 0;
+  background: #398aea;
+  border-radius: 4px 4px 0 0;
+}
+#wo .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+#wo .row b {
+  display: block;
+  font-size: 15px;
+}
+#wo .note {
+  background: var(--bg);
+  padding: 10px;
+  border-radius: 8px;
+  margin-top: 8px;
+}
+#wo .gallery {
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+}
+#wo svg {
+  width: 100%;
+  max-height: 190px;
+  border-radius: 8px;
+}
+#wo dialog {
+  margin: 0 0 0 auto;
+  width: min(440px, 100%);
+  height: 100%;
+  max-height: 100%;
+  padding: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  border: none;
+}
+#wo dialog::backdrop {
+  background: #091f3966;
+}
+#wo dialog .row {
+  border-bottom: 1px solid var(--line);
+  padding: 5px;
+}
+@container (max-width:1050px) {
+  #wo #cards {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  #wo .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+#wo {
+  container-type: inline-size;
+}
+@container (max-width:650px) {
+  #wo #cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #wo .filters {
+    position: static;
+  }
+  #wo .body {
+    padding: 7px;
+  }
+  #wo .bar {
+    grid-template-columns: 105px 1fr 68px;
+  }
+}
+#wo .body[hidden],
+#wo .filters:has(#chips:empty) {
+  display: none;
+}
+#wo #drawer strong {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+#wo .bar {
+  grid-template-columns: minmax(110px, 40%) 1fr 94px;
+  overflow-wrap: anywhere;
+}
+#wo #reasons {
+  max-height: 245px;
+  overflow: auto;
+}
+#wo #coverage {
+  font-size: 12px;
+}
+#wo #drawer a {
+  color: var(--blue);
+}
+#wo #chips button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#wo article {
+  overflow-wrap: anywhere;
+}
+#wo #details td {
+  max-width: 260px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#wo #details button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}

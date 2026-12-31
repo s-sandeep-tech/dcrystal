@@ -4,6 +4,7 @@ dashboard_bp = Blueprint('dashboard', __name__)
 
 from .routes import customer_order_monitoring
 from .routes import sales_prediction
+from .routes import customer_walkout
 from .routes import sales_tsk_performance
 from .routes import sales_tsk_monthly_analyse
 from .routes import sales_qty_abc_analysis
