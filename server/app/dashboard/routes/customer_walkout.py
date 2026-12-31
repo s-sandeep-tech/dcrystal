@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 from io import BytesIO
@@ -12,6 +13,15 @@ from app.services.customer_walkout import read_visits
 from app.utils.decorators import require_report_access
 
 REPORT = "/customer-walkout"
+
+
+def database_diagnostic(exc):
+    """Show the database message without SQL, stack frames or connection secrets."""
+    message = exc.diag.message_primary or str(exc).strip()
+    message = re.sub(r"(?i)(postgres(?:ql)?://)[^/\s]*@", r"\1[redacted]@", message)
+    message = re.sub(r"(?i)\b(password|passfile|pwd|token|sslkey)\s*[:=].*", r"\1=[redacted]", message)
+    code = f" [SQLSTATE {exc.pgcode}]" if exc.pgcode else ""
+    return f"{type(exc).__name__}{code}: {message}"
 
 
 def period(params):
@@ -32,10 +42,10 @@ def customer_walkout():
     error = None
     try:
         visits, snapshot = read_visits(start, end)
-    except Error:
+    except Error as exc:
         current_app.logger.exception("Walkout report query failed")
         visits, snapshot = [], ""
-        error = "Could not read the customer visit table. Check the reporting database connection and access."
+        error = database_diagnostic(exc)
     ist = ZoneInfo("Asia/Kolkata")
     latest = max((row.get("Updated at") for row in visits if row.get("Updated at")), default="")
     try:

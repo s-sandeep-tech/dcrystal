@@ -71,7 +71,16 @@
 
 <div id="wo" data-start="{{ start }}" data-end="{{ end }}" data-snapshot="{{ snapshot }}">
 <div class="filters"><div id="chips"></div></div>
-{% if error %}<p class="note" role="alert">{{ error }}</p>{% endif %}
+{% if error %}
+<div class="note" role="alert">
+    <strong>Could not read the customer visit table.</strong>
+    {% if 'ADMIN' in permissions or 'SUPER_ADMIN' in permissions %}
+    <pre class="whitespace-pre-wrap break-words mt-2">{{ error }}</pre>
+    {% else %}
+    Contact an administrator to check the server logs for “Walkout report query failed”.
+    {% endif %}
+</div>
+{% endif %}
 <div class="body" {% if error %}hidden{% endif %}>
 <small id="coverage"></small>
 <div id="cards"></div>

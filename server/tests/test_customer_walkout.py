@@ -69,3 +69,12 @@ class WalkoutTests(unittest.TestCase):
         self.assertTrue(actual == original, "Only the database name should change")
         connect.return_value.set_session.assert_called_once_with(readonly=True, autocommit=False)
         connect.return_value.close.assert_called_once()
+
+    def test_database_diagnostic(self):
+        from psycopg2 import OperationalError
+        from app.dashboard.routes.customer_walkout import database_diagnostic
+
+        msg = 'could not translate host name "example.invalid" to address'
+        self.assertEqual(database_diagnostic(OperationalError(msg)), "OperationalError: " + msg)
+        for text in ("password='private value'", "postgresql://user:private@example.invalid/db"):
+            self.assertNotIn("private", database_diagnostic(OperationalError(text)))
