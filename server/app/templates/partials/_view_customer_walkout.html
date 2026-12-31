@@ -1,0 +1,78 @@
+{% macro drill(path, text) -%}
+<button class="link" data-filter='{{ path|tojson }}'>{{ text }}</button>
+{%- endmacro %}
+{% macro choice(id, values, current, label='', excluded=[]) -%}
+{% if label %}<label>{{ label }}{% endif %}
+<select id="{{ id }}" aria-label="{{ label or id }}">
+{% for v in values %}<option{% if v == current %} selected{% endif %}{% if v != 'None' and v in excluded %} disabled{% endif %}>{{ v }}</option>{% endfor %}
+</select>{% if label %}</label>{% endif %}
+{%- endmacro %}
+{% macro empty() %}<p class="note">No matching visits. Adjust the dates or clear a filter.</p>{% endmacro %}
+{% macro bar(key, name, n) %}
+<button class="bar" data-filter='{{ {key:name}|tojson }}' {% if not n %}disabled{% endif %}>{{ name }}<span><i style="width:{{ pct(n,count) if count else '0%' }}"></i></span><b>{{ fmt(n) }} · {{ pct(n,count) }}</b></button>
+{% endmacro %}
+<div class="filters"><div id="chips">{% for key, selected in filters.items() %}<button data-clear="{{ key }}">{{ key }} · {{ selected|join(', ') }} ×</button>{% endfor %}{% if search %}<button data-clear="search">Clear search ×</button>{% endif %}</div></div>
+{% if error %}
+<div class="note" role="alert">
+    <strong>Could not read the customer visit table.</strong>
+    {% if 'ADMIN' in permissions or 'SUPER_ADMIN' in permissions %}
+    <pre class="whitespace-pre-wrap break-words mt-2">{{ error }}</pre>
+    {% else %}Contact an administrator to check the server logs for “Walkout report query failed”.{% endif %}
+</div>
+{% else %}
+<div class="body">
+  <div id="cards">
+    {% for title, value, note, path in cards %}
+    <article>{{ title }}<b>{{ value }}</b><small>{{ drill(path,note) if path else note }}</small></article>
+    {% endfor %}
+  </div>
+  <div class="pair">
+    <section>
+      <header><h2>Walkout trend</h2>{{ choice('period',['Daily','Weekly','Monthly'],interval) }}</header>
+      <div id="trend">
+      {% if count %}
+        {% set buckets, peak = trend %}
+        <div class="plot" style="--bar-gap:{{ 40 / buckets|length }}%">
+          {% for first,last,n in buckets %}
+          {% set label = (first if first == last else first ~ ' – ' ~ last) ~ ' · ' ~ visit_label(n) %}
+          <button data-filter='{{ {"Period":first ~ " – " ~ last}|tojson }}' title="{{ label }}" aria-label="{{ label }}" style="height:{{ 100*n/peak }}%" {% if not n %}disabled{% endif %}></button>
+          {% endfor %}
+        </div>
+        <small class="row"><span>{{ start }}</span><span>Peak · {{ visit_label(peak) }}</span>{{ end }}</small>
+      {% else %}{{ empty() }}{% endif %}
+      </div>
+    </section>
+    <section>
+      <header><h2>Return reasons</h2><small>Share of visits</small></header>
+      <div id="reasons">{% for name,n in reasons %}{{ bar('Reason',name,n) }}{% else %}{{ empty() }}{% endfor %}</div>
+    </section>
+  </div>
+  {% include "partials/_view_customer_walkout_matrix.html" %}
+  <div class="pair">
+    <section>
+      <header><h2>Making charges</h2><small>Average rates · gaps in pp</small></header>
+      <div id="mc">
+        <div class="row">{% for key,rate in rates %}<small>{{ key }}<b>{{ rate }}</b></small>{% endfor %}</div>
+        {% for name,n in bands %}{{ bar('Gap band',name,n) }}{% endfor %}
+        <div class="note row">{{ choice('limit',limits,limit,'Positive gap up to (pp)') }}
+          {{ drill({'Max gap':limit}, eligible) if eligible else 'No qualifying visits' }}
+        </div>
+      </div>
+    </section>
+    <section>
+      <header><h2>Product demand</h2>{{ choice('product',products,product) }}</header>
+      <div id="products" class="scroll">
+      {% if count %}
+        <table><thead><tr><th>{{ product }}</th><th>Visits</th><th>Potential TO</th><th>Wt (g)</th><th>Share</th></tr></thead>
+        <tbody>{% for name,stats,share in demand %}
+          <tr><td>{{ drill({product:name},name) }}</td>{% for value in stats %}<td>{{ value }}</td>{% endfor %}<td>{{ share }}</td></tr>
+        {% endfor %}</tbody></table>
+      {% else %}{{ empty() }}{% endif %}
+      </div>
+    </section>
+  </div>
+  {% include "partials/_view_customer_walkout_details.html" %}
+  <small>One dated submission per visit · Only numeric entries contribute to totals and averages. Range and text entries are preserved in customer details. MC gap = Final MC − Demanded MC in percentage points. Discount MC is shown as entered.</small>
+</div>
+{% endif %}
+<input type="hidden" id="wo-result" data-count="{{ count }}" data-snapshot="{{ snapshot }}" data-time="{{ sync_time }}" data-today="{{ is_today|int }}">

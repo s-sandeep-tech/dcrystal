@@ -1,0 +1,41 @@
+{% set columns, lines, total = matrix %}
+{% macro line(row) %}
+<tr>
+  <td><span style="padding-left:{{ 16*row.depth }}px">
+    {% if row.expandable %}
+    <button class="link" data-expand='{{ row.path|tojson }}' aria-expanded="{{ 'true' if row.opened else 'false' }}" aria-label="Expand {{ row.label }}">{{ '▼' if row.opened else '▶' }}</button>
+    {% endif %}
+    {{ drill(row.path,row.label) if row.path else row.label }}
+  </span></td>
+  {% for value in row.totals %}<td>{{ value }}</td>{% endfor %}
+  {% for name in columns %}
+    {% if name in row.cells %}
+      {% set text,opacity,path = row.cells[name] %}
+      <td style="background-color:rgba(26,141,217,{{ opacity }})">{{ drill(path,text) }}</td>
+    {% else %}<td>—</td>{% endif %}
+  {% endfor %}
+  <td>{{ row.gap }}</td><td>{{ row.informed }}</td>
+</tr>
+{% endmacro %}
+<section>
+  <header><h2>Performance matrix</h2>
+    <div id="pivot">
+      {{ choice('group1',fields,groups[0],'Group by') }}
+      {{ choice('group2',['None']+fields,groups[1],'Then',groups[:1]) }}
+      {{ choice('group3',['None']+fields,groups[2],'Then',groups[:2]) }}
+      {{ choice('column',fields,column,'Columns') }}
+      {{ choice('metric',metrics,metric,'Values') }}
+    </div>
+  </header>
+  <div id="matrix" class="scroll">
+    {% if count %}
+    <table>
+      <thead><tr><th>{{ groups[0] }}</th><th>Visits</th><th>Potential TO</th><th>Wt (g)</th>
+        {% for name in columns %}<th>{{ name }}</th>{% endfor %}<th>Gap (pp)</th><th>Mgr %</th>
+      </tr></thead>
+      <tbody>{% for item in lines %}{{ line(item) }}{% endfor %}</tbody>
+      <tfoot>{{ line(total) }}</tfoot>
+    </table>
+    {% else %}{{ empty() }}{% endif %}
+  </div>
+</section>

@@ -1,15 +1,19 @@
+import json
 import re
 from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
 from io import BytesIO
+from urllib.parse import parse_qsl
+from zoneinfo import ZoneInfo
 
 from flask import abort, current_app, make_response, render_template, request, send_file
 from openpyxl import Workbook
 from openpyxl.cell import Cell
 from psycopg2 import Error
+from werkzeug.datastructures import MultiDict
 
 from app.dashboard import dashboard_bp
 from app.services.customer_walkout import read_visits
+from app.services.walkout_views import report_context, selection
 from app.utils.decorators import require_report_access
 
 REPORT = "/customer-walkout"
@@ -38,7 +42,21 @@ def period(params):
 @dashboard_bp.route(REPORT)
 @require_report_access(REPORT)
 def customer_walkout():
-    start, end = period(request.args)
+    return render_walkouts(request.args, partial=False)
+
+
+@dashboard_bp.route(REPORT + "/view", methods=["POST"])
+@require_report_access(REPORT)
+def walkout_view():
+    return render_walkouts(request.form, partial=True)
+
+
+def render_walkouts(params, partial):
+    start, end = period(params)
+    try:
+        expanded = [json.loads(path) for path in params.getlist("expanded")]
+    except ValueError:
+        abort(400)
     error = None
     try:
         visits, snapshot = read_visits(start, end)
@@ -52,10 +70,22 @@ def customer_walkout():
         updated = datetime.fromisoformat(latest).astimezone(ist)
     except ValueError:
         updated = None
-    response = make_response(render_template(
-        "customer_walkout.html", visits=visits, snapshot=snapshot, start=start, end=end,
-        error=error, unread_count=0, sync_time=updated.strftime("%d, %I:%M %p") if updated else "—",
-        is_today=bool(updated and updated.date() == datetime.now(ist).date())), 503 if error else 200)
+    context = report_context(visits, start, end, params, expanded, partial=partial)
+    template = "partials/_view_customer_walkout.html" if partial else "customer_walkout.html"
+    response = make_response(
+        render_template(
+            template,
+            **context,
+            snapshot=snapshot,
+            start=start,
+            end=end,
+            error=error,
+            unread_count=0,
+            sync_time=updated.strftime("%d, %I:%M %p") if updated else "—",
+            is_today=bool(updated and updated.date() == datetime.now(ist).date()),
+        ),
+        503 if error else 200,
+    )
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
@@ -72,9 +102,18 @@ def export_walkouts():
         abort(503)
     if snapshot != data.get("snapshot"):
         abort(409)
-    ids = data.get("ids")
-    if not isinstance(ids, list) or not ids or len(ids) > len(visits) or any(
-        type(i) is not int or not 0 <= i < len(visits) for i in ids
+    if "filters" in data:
+        if not isinstance(data["filters"], str):
+            abort(400)
+        params = MultiDict(parse_qsl(data["filters"]))
+        _, ids, *_ = selection(visits, *period(data), params)
+    else:
+        ids = data.get("ids")
+    if (
+        not isinstance(ids, list)
+        or not ids
+        or len(ids) > len(visits)
+        or any(type(i) is not int or not 0 <= i < len(visits) for i in ids)
     ):
         abort(400)
     book = Workbook()
@@ -92,7 +131,9 @@ def export_walkouts():
     sheet.freeze_panes = "C2"
     sheet.auto_filter.ref = sheet.dimensions
     for column in sheet.columns:
-        sheet.column_dimensions[column[0].column_letter].width = min(48, max(len(str(c.value)) for c in column)+3)
+        sheet.column_dimensions[column[0].column_letter].width = min(
+            48, max(len(str(c.value)) for c in column) + 3
+        )
     output = BytesIO()
     book.save(output)
     output.seek(0)

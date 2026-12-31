@@ -1,0 +1,45 @@
+{% macro field(label,text,wide=false) -%}
+{% if text != none and text != '' %}<div{% if wide %} class="wide"{% endif %}><dt>{{ label }}</dt><dd>{{ text }}</dd></div>{% endif %}
+{%- endmacro %}
+{% macro group(title) -%}
+{% set content = caller()|trim %}
+{% if content %}<div class="visit-group"><h3>{{ title }}</h3><dl>{{ content }}</dl></div>{% endif %}
+{%- endmacro %}
+<div class="visit-heading">
+  <span class="visit-avatar" aria-hidden="true">{% for word in r.Customer.split()[:2] %}{{ word[0]|upper }}{% else %}•{% endfor %}</span>
+  <div><h2 id="visit-name">{{ r.Customer or 'Customer visit' }}</h2>
+    <small>{{ [visit_date(r.Date),r.Shop,r.Contact]|select|join(' · ') }}</small>
+  </div>
+  <button id="dismiss" type="button" aria-label="Close visit details" title="Close" autofocus>×</button>
+</div>
+<div class="visit-content">
+  <dl class="visit-summary">
+    {{ field('Potential turnover','₹' ~ fmt(r.Turnover) if r.Turnover != none else r['Turnover entry']) }}
+    {{ field('Gross weight (g)',fmt(r.Weight) if r.Weight != none else r['Weight entry']) }}
+    {% if r['Manager informed'] %}<div><dt>Manager informed</dt><dd><span class="visit-status" data-informed="{{ 'true' if r['Manager informed']=='Yes' else 'false' }}">{{ r['Manager informed'] }}</span></dd></div>{% endif %}
+  </dl>
+  {% set request_text = r['Demanded MC entry'] if r['Demanded MC'] == none else '' %}
+  {% if r.Reason or request_text or r.Remarks %}
+  <dl class="visit-notes">
+    {{ field('Return reason',r.Reason,true) }}
+    {{ field('Customer request',request_text,true) }}
+    {{ field('Remarks',r.Remarks,true) }}
+  </dl>
+  {% endif %}
+  {% call group('Product') %}
+    {% for key in ['Division','Purity','Make','Collection','Section','Design'] %}{{ field(key,r[key]) }}{% endfor %}
+    {% if r.Photo.startswith('https://') %}
+    <div><dt>Photo</dt><dd><a href="{{ r.Photo }}" target="_blank" rel="noopener noreferrer">Open design photo ↗</a></dd></div>
+    {% else %}{{ field('Photo',r.Photo) }}{% endif %}
+  {% endcall %}
+  {% call group('Making charges') %}
+    {% for key in ['KJ MC','Discount MC','Final MC','Demanded MC'] %}
+      {{ field(key,fmt(r[key]) ~ '%' if r[key] != none else (r[key ~ ' entry'] if key != 'Demanded MC' else '')) }}
+    {% endfor %}
+    {{ field('MC gap',fmt(r['MC gap']) ~ ' pp' if r['MC gap'] != none else '') }}
+  {% endcall %}
+  {% call group('Showroom & staff') %}
+    {% for key in ['State','Business head','Shop type','Sales staff','Floor hostess'] %}{{ field(key,r[key]) }}{% endfor %}
+  {% endcall %}
+  <small class="visit-times">{{ ['Submitted ' ~ r.Timestamp if r.Timestamp else '', 'Updated ' ~ r['Updated at'] if r['Updated at'] else '']|select|join(' · ') }}</small>
+</div>

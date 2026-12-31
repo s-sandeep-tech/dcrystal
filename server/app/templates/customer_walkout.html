@@ -2,7 +2,7 @@
 {% block title %}Customer Walkout Analysis{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="/static/css/party_performance_matrix.css">
-<link rel="stylesheet" href="/static/css/sales_tsk_performance.css"><link rel="stylesheet" href="/static/css/walkout.css?v=5">{% endblock %}
+<link rel="stylesheet" href="/static/css/sales_tsk_performance.css"><link rel="stylesheet" href="/static/css/walkout.css?v=6">{% endblock %}
 {% block content %}
 <main class="flex-1 min-w-0 overflow-hidden flex flex-col">
     <!-- Header -->
@@ -64,39 +64,15 @@
             <span id="sync-time-info" title="Latest table update in the loaded data (IST)" class="flex items-center gap-1 whitespace-nowrap font-medium uppercase tracking-wider">
                 <span
                     class="material-symbols-outlined text-[14px] {% if not is_today %}text-red-600 dark:text-red-500{% endif %}">schedule</span>
-                {{ sync_time }}
+                <span id="wo-time">{{ sync_time }}</span>
             </span>
         </div>
     </div>
 
-<div id="wo" data-start="{{ start }}" data-end="{{ end }}" data-snapshot="{{ snapshot }}">
-<div class="filters"><div id="chips"></div></div>
-{% if error %}
-<div class="note" role="alert">
-    <strong>Could not read the customer visit table.</strong>
-    {% if 'ADMIN' in permissions or 'SUPER_ADMIN' in permissions %}
-    <pre class="whitespace-pre-wrap break-words mt-2">{{ error }}</pre>
-    {% else %}
-    Contact an administrator to check the server logs for “Walkout report query failed”.
-    {% endif %}
-</div>
-{% endif %}
-<div class="body" {% if error %}hidden{% endif %}>
-<div id="cards"></div>
-<div class="pair">
-<section><header><h2>Walkout trend</h2><select aria-label="Trend interval" id="period"><option>Daily</option><option>Weekly</option><option>Monthly</option></select></header><div id="trend"></div></section>
-<section><header><h2>Return reasons</h2><small>Share of visits</small></header><div id="reasons"></div></section>
-</div>
-<section><header><h2>Performance matrix</h2><div id="pivot"></div></header><div id="matrix" class="scroll"></div></section>
-<div class="pair">
-<section><header><h2>Making charges</h2><small>Average rates · gaps in pp</small></header><div id="mc"></div></section>
-<section><header><h2>Product demand</h2><select id="product" aria-label="Product grouping"></select></header><div id="products" class="scroll"></div></section>
-</div>
-<section><header><h2 id="count"></h2><button id="view">Gallery</button></header><div class="scroll" id="details"></div><header id="pages"></header></section>
-<small>One dated submission per visit · Only numeric entries contribute to totals and averages. Range and text entries are preserved in customer details. MC gap = Final MC − Demanded MC in percentage points. Discount MC is shown as entered.</small>
-</div>
-<dialog id="drawer"></dialog>
-<script type="application/json" id="visits">{{ visits|tojson }}</script>
+<div id="wo">
+  <div id="wo-message" role="alert" hidden></div>
+  <div id="wo-report">{% include "partials/_view_customer_walkout.html" %}</div>
+  <dialog id="drawer" aria-labelledby="visit-name"></dialog>
 </div>
 </main>
 {% endblock %}
@@ -108,7 +84,15 @@
             <div class="sales-date-fields"><label>From <input type="date" name="start" required value="{{ start }}"></label>
             <label>To <input type="date" name="end" required value="{{ end }}"></label></div>
             <p class="sales-note">Visit date · up to 366 days</p>
-            <div id="wo-fields"></div>
+            <div id="wo-fields">
+              {% for group, keys in grouped_fields.items() %}
+              <h3 class="sales-filter-group">{{ group }}</h3>
+              {% for key in keys %}
+              <div class="sales-filter-field" id="wo-field-{{ sidebar.index(key) }}" data-key="{{ key }}"></div>
+              {% endfor %}
+              {% endfor %}
+            </div>
+            <script type="application/json" id="wo-options">{{ options|tojson }}</script>
         </div>
         <div class="party-matrix-sidebar-footer sales-filter-actions"><button type="reset" class="sales-filter-reset">Reset</button><button type="submit"><span class="material-symbols-outlined">search_check</span> Apply Filters</button></div>
     </form>
@@ -116,5 +100,5 @@
 {% endblock %}
 {% block extra_scripts %}
 <script src="/static/js/custom.multiselect.js"></script>
-<script src="/static/js/walkout.js?v=7"></script>
+<script src="/static/js/walkout.js?v=9"></script>
 {% endblock %}

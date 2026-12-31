@@ -1,0 +1,42 @@
+<section>
+  <header><h2 id="count">Customer details · {{ fmt(count) }}</h2><button id="view">{{ 'List' if gallery else 'Gallery' }}</button></header>
+  <div class="scroll" id="details">
+    {% if not count %}{{ empty() }}
+    {% elif gallery %}
+    <div class="gallery">
+      {% for r in details %}
+      <button data-visit="{{ loop.index }}">
+        <span>{{ 'Photo link available' if r.Photo.startswith('https://') else 'No photo' }}</span><br>
+        <b>{{ [r.Section,r.Design]|select|join(' · ') }}</b><br>
+        {{ [r.Shop,money(r.Turnover) if r.Turnover != none else r['Turnover entry']]|select|join(' · ') }}<br>
+        {{ [r['Weight entry'],r.Reason]|select|join(' · ') }}
+      </button>
+      {% endfor %}
+    </div>
+    {% else %}
+    <table>
+      <thead><tr>{% for name in ['Customer ↗','Date','Shop','Staff','Collection','Design ↗','TO','Wt (g)','Final %','Demand %','Gap (pp)','Reason','Mgr'] %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for r in details %}
+        <tr>
+          <td>{% if r.Customer %}<button class="link" data-visit="{{ loop.index }}">{{ r.Customer }}</button>{% endif %}</td>
+          <td>{{ r.Date }}</td><td>{{ r.Shop }}</td><td>{{ r['Sales staff'] }}</td><td>{{ r.Collection }}</td>
+          <td>{% if r.Design %}<button class="link" data-visit="{{ loop.index }}">{{ r.Design }}</button>{% endif %}</td>
+          <td>{{ money(r.Turnover) if r.Turnover != none else r['Turnover entry'] }}</td><td>{{ r['Weight entry'] }}</td>
+          {% for key in ['Final MC','Demanded MC','MC gap'] %}<td>{{ fmt(r[key]) if r[key] != none else '' }}</td>{% endfor %}
+          <td>{{ r.Reason }}</td><td>{{ r['Manager informed'] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+  <header id="pages">{% if pages %}
+    <button data-page="{{ page-1 }}" {% if page == 1 %}disabled{% endif %}>Previous</button>
+    Page {{ page }} of {{ pages }}
+    <button data-page="{{ page+1 }}" {% if page == pages %}disabled{% endif %}>Next</button>
+  {% endif %}</header>
+</section>
+{% for r in details %}
+<template id="visit-{{ loop.index }}">{% include "partials/_modal_customer_walkout_details.html" %}</template>
+{% endfor %}
