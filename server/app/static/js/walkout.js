@@ -37,6 +37,7 @@
   const shift = (d, n) =>
     new Date(Date.parse(d) + 86400000 * n).toISOString().slice(0, 10);
   const fmt = (n) => n.toLocaleString("en-IN");
+  const visitsLabel = n => fmt(n) + (n === 1 ? " visit" : " visits");
   const money = (n) =>
     "₹" +
     (n >= 1e7
@@ -80,7 +81,7 @@
   const bands = ["≤ 0", "0–1", "1–2", "2–3", "3–5", "> 5"];
   data.forEach((r, id) => {
     for (const [k, v] of Object.entries(r))
-      if (typeof v === "string") r[k] = escape(v || "Unspecified");
+      if (v === "") r[k] = "Unspecified";
     r.id = id;
     r.Month = r.Date.slice(0, 7);
     r["Gap band"] =
@@ -140,20 +141,31 @@
       const id = "wo-field-" + inputs.size;
       $("wo-fields").insertAdjacentHTML(
         "beforeend",
-        `<div class="sales-filter-field"><span class="sales-filter-label" id="filter-label-${id}">${k}</span><select multiple hidden name="${id}" aria-label="${k}"></select></div>`,
+        `<div class="sales-filter-field" id="${id}"></div>`,
       );
-      const input = form.elements[id];
-      inputs.set(k, input);
-      const chosen = params.getAll(id).map(escape);
-      if (chosen.length) filters[k] = chosen;
-      input.innerHTML = options(
-        [...new Set([...groups(data, k).map(([v]) => v), ...chosen])].sort(),
-      );
-      for (const o of input.options)
-        o.selected = chosen.includes(escape(o.value));
+      const chosen = params.getAll(id);
+      if (chosen.length) filters[k] = chosen.map(escape);
+      const widget = new CustomMultiSelect({
+        containerId: id,
+        label: k,
+        defaultText: "All",
+        options: [...new Set([...groups(data, k).map(([v]) => v), ...chosen])].sort(),
+      });
+      const boxes = widget.container.querySelectorAll('input[type="checkbox"]');
+      for (const box of boxes) {
+        box.name = id;
+        box.checked = chosen.includes(box.value);
+      }
+      widget.updateTriggerText();
+      inputs.set(k, {widget, boxes});
     }
   }
-  const dropdowns = window.salesFilterDropdowns([...inputs.values()]);
+  // The shared control uses plain text. Escape values for the HTML report below.
+  for (const row of data) {
+    for (const [key, value] of Object.entries(row)) {
+      if (typeof value === "string") row[key] = escape(value);
+    }
+  }
   form.onsubmit = (e) => {
     e.preventDefault();
     const from = form.elements.start.value,
@@ -170,27 +182,26 @@
       return;
     }
 
-    for (const [k, input] of inputs) {
-      const values = query.getAll(input.name).map(escape);
+    for (const [k, {widget}] of inputs) {
+      const values = widget.getValues().map(escape);
       if (values.length) filters[k] = values;
       else delete filters[k];
-      dropdowns.get(input).reset();
     }
     if (innerWidth <= 900) toggle(false);
     apply({});
   };
   function controls() {
-    for (const [k, input] of inputs) {
-      const selected = [filters[k]].flat();
+    for (const [k, {widget, boxes}] of inputs) {
+      const selected = new Set([filters[k]].flat());
       let changed = false;
-      for (const o of input.options) {
-        const choose = selected.includes(escape(o.value));
-        if (o.selected !== choose) {
-          o.selected = choose;
+      for (const box of boxes) {
+        const choose = selected.has(escape(box.value));
+        if (box.checked !== choose) {
+          box.checked = choose;
           changed = true;
         }
       }
-      if (changed) dropdowns.get(input).reset();
+      if (changed) widget.updateTriggerText();
     }
     const active = new URLSearchParams(new FormData(form));
     active.set("start", start);
@@ -244,55 +255,53 @@
       n = rows.length;
     const delta = (v, p) =>
       p && !filters.Period && !filters.Date && !filters.Month
-        ? (v >= p ? "+" : "") + pct(v - p, p) + " vs prior " + days + " days"
+        ? (v >= p ? "+" : "") + pct(v - p, p) + " vs prior " + days + (days === 1 ? " day" : " days")
         : "No comparable period";
     const informed = rows.filter((r) => r["Manager informed"] === "Yes").length;
-    const frequentEntry = (key) => {
-      const top = groups(
-        rows.filter((r) => r[key] !== "Unspecified"),
-        key,
-      )[0];
-      return top
-        ? drill({ [key]: top[0] }, top[0] + " · " + top[1].length + " visits")
-        : "—";
-    };
     const exact = valid(rows, "Turnover").length;
-    $("coverage").textContent =
-      `Numeric entries out of ${fmt(n)} visits · Turnover ${exact} · Weight ${valid(rows, "Weight").length} · Final and demanded MC ${valid(rows, "MC gap").length}`;
+    const weighed = valid(rows, "Weight").length;
+    const paired = valid(rows, "MC gap");
+    const missed = rows.filter(r => r["Manager informed"] === "No").length;
+    const coverage = count => count + " of " + visitsLabel(n);
+    function entrySummary(key) {
+      const entries = groups(rows.filter(r => r[key] !== "Unspecified"), key);
+      if (!entries.length) return "No numeric entries";
+      const [value, list] = entries[0];
+      return drill({ [key]: value }, (entries.length > 1 ? "Most common · " : "") +
+        value + (key === "Weight entry" && /^[0-9.]+ *- *[0-9.]+$/.test(value) ? " g" : "") +
+        " · " + visitsLabel(list.length));
+    }
     $("cards").innerHTML = [
       ["Walkouts", fmt(n), delta(n, before.length)],
       [
         "Potential turnover",
         turnover(rows),
-        exact
-          ? delta(turn, sum(before, "Turnover"))
-          : frequentEntry("Turnover entry"),
+        !exact ? entrySummary("Turnover entry")
+          : exact < n || valid(before, "Turnover").length < before.length
+            ? coverage(exact) : delta(turn, sum(before, "Turnover")),
       ],
       [
         "Gross weight",
-        weight(rows, true) + " kg",
-        valid(rows, "Weight").length
-          ? avg(rows, "Weight") + " g per visit"
-          : frequentEntry("Weight entry"),
+        weighed ? weight(rows, true) + " kg" : "—",
+        !weighed ? entrySummary("Weight entry")
+          : weighed < n ? coverage(weighed) : avg(rows, "Weight") + " g per visit",
       ],
       [
         "Average ticket",
         exact ? money(turn / exact) : "—",
-        exact + " priced visits",
+        exact ? "Based on " + visitsLabel(exact) : "No numeric turnover",
       ],
       [
         "Average MC gap",
-        avg(rows, "MC gap") + " pp",
-        avg(rows, "Final MC") + "% vs " + avg(rows, "Demanded MC") + "%",
+        paired.length ? avg(paired, "MC gap") + " pp" : "—",
+        paired.length ? avg(paired, "Final MC") + "% vs " + avg(paired, "Demanded MC") + "% · " + visitsLabel(paired.length)
+          : "No paired MC values",
       ],
       [
         "Manager informed",
         pct(informed, n),
-        drill(
-          { "Manager informed": "No" },
-          rows.filter((r) => r["Manager informed"] === "No").length +
-            " not informed ↗",
-        ),
+        missed ? drill({ "Manager informed": "No" }, missed + " not informed ↗")
+          : informed < n ? (n - informed) + " unreported" : n ? "All informed" : "",
       ],
     ]
       .map(
@@ -319,11 +328,11 @@
     }
     const max = Math.max(...buckets.map((b) => b[2]));
     $("trend").innerHTML = rows.length
-      ? '<div class="plot">' +
+      ? `<div class="plot" style="--bar-gap:${40 / buckets.length}%">` +
         buckets
           .map(([a, b, n]) => {
             const label =
-              a + (a === b ? "" : " – " + b) + " · " + n + " visits";
+              a + (a === b ? "" : " – " + b) + " · " + visitsLabel(n);
             return click(
               () => apply({ Period: a + " – " + b }),
               "",
@@ -332,7 +341,7 @@
             );
           })
           .join("") +
-        `</div><small class="row"><span>${start}</span><span>Peak · ${max} visits</span>${until}</small>`
+        `</div><small class="row"><span>${start}</span><span>Peak · ${visitsLabel(max)}</span>${until}</small>`
       : empty;
   }
   function bar(key, v, n) {
@@ -359,6 +368,13 @@
     "Design",
   ]);
   function matrix() {
+    const used = new Set();
+    for (const id of ["group1", "group2", "group3"]) {
+      const select = $(id);
+      if (used.has(select.value)) select.value = "None";
+      for (const option of select.options) option.disabled = used.has(option.value);
+      if (select.value !== "None") used.add(select.value);
+    }
     const col = $("column").value,
       metric = $("metric").value;
     const keys = [
@@ -452,7 +468,7 @@
     $("mc").innerHTML =
       '<div class="row">' +
       ["KJ MC", "Discount MC", "Final MC", "Demanded MC"]
-        .map((k) => `<small>${k}<b>${avg(rows, k)}%</b></small>`)
+        .map((k) => `<small>${k}<b>${valid(rows, k).length ? avg(rows, k) + "%" : "—"}</b></small>`)
         .join("") +
       "</div>" +
       [...bands, "Unavailable"]
@@ -467,10 +483,10 @@
         [0.5, 1, 1.5, 2, 3, 4, 5],
         threshold,
       ) +
-      drill(
+      (eligible.length ? drill(
         { "Max gap": threshold },
-        eligible.length + " visits · " + turnover(eligible) + " ↗",
-      ) +
+        visitsLabel(eligible.length) + " · " + turnover(eligible) + " ↗",
+      ) : "No qualifying visits") +
       "</div>";
     $("limit").onchange = (e) => {
       threshold = Number(e.target.value);
@@ -503,10 +519,19 @@
       ? "<span>Photo link available</span><br>"
       : "<span>No photo</span><br>";
   }
+  function detailValue(value) {
+    return value == null || value === "Unspecified" ? "" : value;
+  }
+  function detailLine(...values) {
+    return values.map(detailValue).filter(v => v !== "").join(" · ");
+  }
+  function detailLink(row, value) {
+    return detailValue(value) === "" ? "" : click(() => show(row), value);
+  }
   function show(r) {
     $("drawer").innerHTML =
       "<header><h2>" +
-      r.Customer +
+      detailValue(r.Customer) +
       '</h2><button id="dismiss">Close ×</button></header>' +
       (/^https:\/\/[^\s]+$/i.test(r.Photo)
         ? `<a href="${r.Photo}" target="_blank" rel="noopener noreferrer">Open design photo ↗</a>`
@@ -514,7 +539,7 @@
       Object.entries(r)
         .filter(([k]) => k !== "id")
         .map(
-          ([k, v]) => `<div class="row">${k}<strong>${v ?? "—"}</strong></div>`,
+          ([k, v]) => `<div class="row">${k}<strong>${detailValue(v)}</strong></div>`,
         )
         .join("");
     $("dismiss").onclick = () => $("drawer").close();
@@ -533,7 +558,7 @@
               click(
                 () => show(r),
                 art(r) +
-                  `<b>${r.Section} · ${r.Design}</b><br>${r.Shop} · ${r.Turnover == null ? r["Turnover entry"] : money(r.Turnover)}<br>${r["Weight entry"]} · ${r.Reason}`,
+                  `<b>${detailLine(r.Section, r.Design)}</b><br>${detailLine(r.Shop, r.Turnover == null ? r["Turnover entry"] : money(r.Turnover))}<br>${detailLine(r["Weight entry"], r.Reason)}`,
                 "",
               ),
             )
@@ -560,22 +585,22 @@
                 (r) =>
                   "<tr>" +
                   cells([
-                    click(() => show(r), r.Customer),
+                    detailLink(r, r.Customer),
                     r.Date,
                     r.Shop,
                     r["Sales staff"],
                     r.Collection,
-                    click(() => show(r), r.Design),
+                    detailLink(r, r.Design),
                     r.Turnover == null
                       ? r["Turnover entry"]
                       : money(r.Turnover),
                     r["Weight entry"],
-                    r["Final MC"] ?? "—",
-                    r["Demanded MC"] ?? "—",
-                    r["MC gap"] ?? "—",
+                    r["Final MC"],
+                    r["Demanded MC"],
+                    r["MC gap"],
                     r.Reason,
                     r["Manager informed"],
-                  ]) +
+                  ].map(detailValue)) +
                   "</tr>",
               )
               .join(""),
