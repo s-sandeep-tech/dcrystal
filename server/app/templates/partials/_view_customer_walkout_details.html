@@ -6,7 +6,7 @@
     <div class="gallery">
       {% for r in details %}
       <button data-visit="{{ loop.index }}">
-        <span>{{ 'Photo link available' if r.Photo.startswith('https://') else 'No photo' }}</span><br>
+        <span>{{ 'Photo link available' if r.Photo.lower().startswith('https://') else 'No photo' }}</span><br>
         <b>{{ [r.Section,r.Design]|select|join(' · ') }}</b><br>
         {{ [r.Shop,money(r.Turnover) if r.Turnover != none else r['Turnover entry']]|select|join(' · ') }}<br>
         {{ [r['Weight entry'],r.Reason]|select|join(' · ') }}
@@ -15,7 +15,7 @@
     </div>
     {% else %}
     <table>
-      <thead><tr>{% for name in ['Customer ↗','Date','Shop','Staff','Collection','Design ↗','TO','Wt (g)','Final %','Demand %','Gap (pp)','Reason','Mgr'] %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+      <thead><tr>{% for name in ['Customer ↗','Date','Shop','Staff','Collection','Design ↗','TO','Wt (g)','Final %','Demand %','Gap (pp)','Reason','Photo','Mgr'] %}<th>{{ name }}</th>{% endfor %}</tr></thead>
       <tbody>
         {% for r in details %}
         <tr>
@@ -24,7 +24,12 @@
           <td>{% if r.Design %}<button class="link" data-visit="{{ loop.index }}">{{ r.Design }}</button>{% endif %}</td>
           <td>{{ money(r.Turnover) if r.Turnover != none else r['Turnover entry'] }}</td><td>{{ r['Weight entry'] }}</td>
           {% for key in ['Final MC','Demanded MC','MC gap'] %}<td>{{ fmt(r[key]) if r[key] != none else '' }}</td>{% endfor %}
-          <td>{{ r.Reason }}</td><td>{{ r['Manager informed'] }}</td>
+          <td>{{ r.Reason }}</td>
+          <td>{% if r.Photo.lower().startswith('https://') %}<a class="link" href="{{ r.Photo }}"
+            data-design-photo="{{ [r.Section,r.Collection,r.Design]|select|join(' · ') }}"
+            aria-haspopup="dialog" aria-controls="design-photo-preview" title="Open design photo"
+            target="_blank" rel="noopener noreferrer">Yes</a>{% else %}No{% endif %}</td>
+          <td>{{ r['Manager informed'] }}</td>
         </tr>
         {% endfor %}
       </tbody>

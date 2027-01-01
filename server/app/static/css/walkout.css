@@ -398,7 +398,7 @@
   min-width: 150px;
 }
 /* Date, staff code and manager status */
-#wo #details tr > :is(:nth-child(2), :nth-child(4), :last-child) {
+#wo #details tr > :is(:nth-child(2), :nth-child(4), :nth-last-child(2), :last-child) {
   text-align: center;
 }
 #wo #details td .link {
