@@ -377,6 +377,11 @@
 #wo article {
   overflow-wrap: anywhere;
 }
+#wo #details {
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
 #wo #details :is(th, td) {
   padding: 8px 10px;
   vertical-align: middle;
