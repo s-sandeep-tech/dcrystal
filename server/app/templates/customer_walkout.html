@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Customer Walkout Analysis{% endblock %}
 {% block extra_head %}
+<link rel="stylesheet" href="/static/css/design_photo_preview.css?v=1">
 <link rel="stylesheet" href="/static/css/party_performance_matrix.css">
 <link rel="stylesheet" href="/static/css/sales_tsk_performance.css"><link rel="stylesheet" href="/static/css/walkout.css?v=7">{% endblock %}
 {% block content %}
@@ -74,6 +75,7 @@
   <div id="wo-report">{% include "partials/_view_customer_walkout.html" %}</div>
   <dialog id="drawer" aria-labelledby="visit-name"></dialog>
 </div>
+{% include 'partials/_modal_design_photo_preview.html' %}
 </main>
 {% endblock %}
 {% block sidebar %}
@@ -99,6 +101,7 @@
 </aside>
 {% endblock %}
 {% block extra_scripts %}
+<script src="/static/js/design_photo_preview.js?v=1"></script>
 <script src="/static/js/custom.multiselect.js"></script>
 <script src="/static/js/walkout.js?v=9"></script>
 {% endblock %}

@@ -1,0 +1,28 @@
+{% macro control(action, icon, title) %}
+<button type="button" data-action="{{ action }}" aria-label="{{ title }}" title="{{ title }}">
+  <span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span>
+</button>
+{% endmacro %}
+<dialog id="design-photo-preview" aria-labelledby="photo-title" aria-describedby="photo-description">
+  <header>
+    <div><h2 id="photo-title">Design photo</h2><p id="photo-description"></p></div>
+    {{ control('expand', 'fullscreen', 'Full screen') }}
+    {{ control('close', 'close', 'Close photo') }}
+  </header>
+  <div class="photo-stage">
+    <div class="photo-scroll"><div class="photo-canvas"></div></div>
+    <div class="photo-message" role="status"></div>
+    {{ control('previous', 'chevron_left', 'Previous photo') }}
+    {{ control('next', 'chevron_right', 'Next photo') }}
+  </div>
+  <footer>
+    <span class="photo-index" aria-live="polite"></span>
+    <div class="photo-tools">
+      {{ control('out', 'remove', 'Zoom out') }}
+      <button type="button" data-action="reset" title="Reset view" aria-label="Reset view">100%</button>
+      {{ control('in', 'add', 'Zoom in') }}
+      {{ control('rotate', 'rotate_right', 'Rotate clockwise') }}
+    </div>
+    <a target="_blank" rel="noopener noreferrer">Open original ↗</a>
+  </footer>
+</dialog>

@@ -28,8 +28,9 @@
   {% endif %}
   {% call group('Product') %}
     {% for key in ['Division','Purity','Make','Collection','Section','Design'] %}{{ field(key,r[key]) }}{% endfor %}
-    {% if r.Photo.startswith('https://') %}
-    <div><dt>Photo</dt><dd><a href="{{ r.Photo }}" target="_blank" rel="noopener noreferrer">Open design photo ↗</a></dd></div>
+    {% if r.Photo.lower().startswith('https://') %}
+    <div><dt>Photo</dt><dd><a href="{{ r.Photo }}" data-design-photo="{{ [r.Section,r.Collection,r.Design]|select|join(' · ') }}"
+      aria-haspopup="dialog" aria-controls="design-photo-preview" target="_blank" rel="noopener noreferrer">Open design photo ↗</a></dd></div>
     {% else %}{{ field('Photo',r.Photo) }}{% endif %}
   {% endcall %}
   {% call group('Making charges') %}
